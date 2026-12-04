@@ -1,0 +1,16 @@
+From: Jordan Example <jordan@example.test>
+To: Alice <alice@example.test>
+Subject: Project kickoff notes
+Date: Wed, 15 Apr 2026 14:59:00 +0000
+Message-ID: <seed-22-kickoff@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Notes from today's kickoff:
+
+- Goal: a first version in eight weeks.
+- Alice owns the design review, Casey the test plan.
+- Weekly check-in on Tuesdays at 10:00.
+
+Jordan

@@ -1,0 +1,61 @@
+From: Garden Club Newsletter <newsletter@example.test>
+To: Alice <alice@example.test>
+Subject: Garden Club Newsletter: winter seed swap and composting tips
+Date: Fri, 04 Dec 2026 15:00:00 +0000
+Message-ID: <seed-03-newsletter@example.test>
+List-Unsubscribe: <https://www.example.test/newsletter/unsubscribe>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="newsletter-alternative"
+
+--newsletter-alternative
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Winter seed swap and composting tips
+
+Hello gardeners,
+
+Our winter seed swap is on Saturday at the community hall. Bring labelled
+envelopes of seeds you saved this year and leave with something new to try.
+
+Composting in cold weather: keep your pile at least a metre wide so it holds
+its heat, and cover it on frosty nights.
+
+Read the full issue on our website:
+https://www.example.test/newsletter/winter
+
+You receive this because you joined the garden club mailing list.
+
+--newsletter-alternative
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Garden Club Newsletter</title>
+<style>
+  body { font-family: Georgia, serif; background: #f4f1ea; color: #2f3a2f; }
+  .banner { width: 100%; max-width: 600px; }
+  h1 { color: #3c6e47; }
+  .footer { font-size: 12px; color: #777777; }
+</style>
+</head>
+<body>
+<img src="https://images.example.invalid/pixel.png" width="1" height="1">
+<img class="banner" src="https://images.example.invalid/banner.png" width="600" height="150" alt="Garden Club Newsletter">
+<h1>Winter seed swap and composting tips</h1>
+<p>Hello gardeners,</p>
+<p>Our winter seed swap is on Saturday at the community hall. Bring labelled envelopes of seeds you saved this year and leave with something new to try.</p>
+<script>alert(1)</script>
+<h2>Composting in cold weather</h2>
+<p>Keep your pile at least a metre wide so it holds its heat, and cover it on frosty nights.</p>
+<img src="x" onerror="alert(2)">
+<p><a href="https://www.example.test/newsletter/winter">Read the full issue on our website</a></p>
+<p><a href="javascript:alert(3)">Claim your free seed packet</a></p>
+<p class="footer">You receive this because you joined the garden club mailing list.</p>
+</body>
+</html>
+
+--newsletter-alternative--

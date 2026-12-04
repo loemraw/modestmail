@@ -1,0 +1,189 @@
+/*
+  The layout every theme builds on: where the parts of the app go, how they scroll, and what
+  is hidden when. No colours, fonts or borders: those belong to themes.
+
+  Hiding, including .mm-visually-hidden, is marked !important. An important rule in an
+  earlier cascade layer beats every rule in a later one, so a theme can't show what the
+  layout hides.
+*/
+
+@layer mm-core {
+  html,
+  body {
+    margin: 0;
+  }
+
+  .mm-visually-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+  }
+
+  /* ---------- The app: header, the panes, the status line ---------- */
+
+  .mm-app {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100dvh;
+  }
+
+  .mm-header {
+    display: flex;
+    align-items: center;
+  }
+
+  .mm-header > button {
+    flex: none;
+  }
+
+  .mm-title {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mm-main {
+    display: grid;
+    grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .mm-app.has-panels .mm-main {
+    grid-template-columns: minmax(10rem, 16rem) minmax(18rem, 26rem) minmax(0, 1fr);
+  }
+
+  .mm-sidebar,
+  .mm-list-pane,
+  .mm-reader {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .mm-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mm-status-items {
+    display: flex;
+    flex-wrap: wrap;
+    list-style: none;
+  }
+
+  /* ---------- The thread list ---------- */
+
+  .mm-list {
+    list-style: none;
+  }
+
+  .mm-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "from    date"
+      "subject count"
+      "preview preview";
+  }
+
+  .mm-row-from {
+    grid-area: from;
+  }
+
+  .mm-row-date {
+    grid-area: date;
+  }
+
+  .mm-row-subject {
+    grid-area: subject;
+  }
+
+  .mm-row-count {
+    grid-area: count;
+  }
+
+  .mm-row-preview {
+    grid-area: preview;
+  }
+
+  .mm-row-from,
+  .mm-row-subject,
+  .mm-row-preview {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* ---------- The reader ---------- */
+
+  .mm-email-body {
+    display: block;
+    width: 100%;
+    border: 0;
+  }
+
+  .mm-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    list-style: none;
+  }
+
+  /* ---------- The command bar ---------- */
+
+  .mm-palette {
+    width: min(40rem, calc(100vw - 2rem));
+    max-height: min(32rem, calc(100dvh - 4rem));
+    margin-top: 10vh;
+    overflow: hidden;
+  }
+
+  .mm-palette[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mm-palette-list {
+    min-height: 0;
+    overflow: auto;
+    list-style: none;
+  }
+
+  .mm-palette-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  /* ---------- Narrow screens: one pane at a time ---------- */
+
+  @media (max-width: 48rem) {
+    .mm-main,
+    .mm-app.has-panels .mm-main {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .mm-app:not(.is-reading) .mm-reader,
+    .mm-app.is-reading .mm-list-pane,
+    .mm-app:not(.is-sidebar-open) .mm-sidebar,
+    .mm-app.is-sidebar-open .mm-list-pane,
+    .mm-app.is-sidebar-open .mm-reader,
+    .mm-app:not(.has-panels) .mm-menu-button,
+    .mm-app:not(.is-reading) .mm-back-button {
+      display: none !important;
+    }
+  }
+
+  @media not all and (max-width: 48rem) {
+    .mm-menu-button,
+    .mm-back-button {
+      display: none !important;
+    }
+  }
+}

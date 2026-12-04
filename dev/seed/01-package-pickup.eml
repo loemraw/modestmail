@@ -1,0 +1,17 @@
+From: Front Desk <front-desk@example.test>
+To: Alice <alice@example.test>
+Subject: A package is waiting for you at the front desk
+Date: Fri, 04 Dec 2026 18:54:00 +0000
+Message-ID: <seed-01-package@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hi Alice,
+
+A medium-sized box arrived for you this afternoon. You can pick it up at
+the front desk until 9 pm today, or any time tomorrow after 8 am.
+
+Please bring your building card.
+
+Front Desk

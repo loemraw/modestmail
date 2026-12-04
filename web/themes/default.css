@@ -1,0 +1,602 @@
+@layer mm-theme {
+  /*
+    The default theme, in three parts:
+      1. Foundations: the named values everything else is made of.
+      2. Elements: how the things HTML already has are drawn.
+      3. Patterns: the arrangements the app is assembled from, ending with modestmail's own.
+  */
+
+  /* ==========================================================================
+     1. Foundations
+     ========================================================================== */
+
+  :root {
+    color-scheme: light dark;
+
+    /* Type: one family, five sizes, two weights (400 and 700). */
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --base-size: 100%;
+    --leading: 1.5;
+    --text-small: 0.875rem;
+    --text-body: 1rem;
+    --text-h3: 1.125rem;
+    --text-h2: 1.5rem;
+    --text-h1: 2rem;
+
+    /* Space: six steps, each a multiple of one unit. */
+    --unit: 0.25rem;
+    --space-1: var(--unit);
+    --space-2: calc(var(--unit) * 2);
+    --space-3: calc(var(--unit) * 4);
+    --space-4: calc(var(--unit) * 6);
+    --space-5: calc(var(--unit) * 8);
+    --space-6: calc(var(--unit) * 12);
+
+    /* Widths. */
+    --measure: 38rem;             /* the longest a line of running text gets */
+    --page-width: 60rem;          /* the widest the page gets */
+    --name-width: 12rem;          /* the first column of a row and of a named value */
+    --touch: max(2.75rem, 44px);  /* the smallest anything pressed with a finger gets */
+
+    /* Colour, named by what it is for. The first value is light, the second dark. */
+    --page: light-dark(#ffffff, #131516);     /* what everything sits on */
+    --text: light-dark(#0b0c0c, #eceeee);     /* words, and the lines that matter */
+    --muted: light-dark(#505a5f, #a7b0b5);    /* words that support other words */
+    --line: light-dark(#b1b4b6, #50575c);     /* lines that separate */
+    --surface: light-dark(#f3f2f1, #2a3034);  /* a pointer is over it, or it is switched off */
+    --link: light-dark(#1a5fb4, #8ab8f5);     /* it takes you somewhere */
+    --link-hover: light-dark(#0f3d78, #b9d5fb);
+    --problem: light-dark(#b3261e, #ff9a8f);  /* something is not working */
+    --added: light-dark(#1b6e37, #84d79b);    /* a value a patch would put in */
+    --mark: light-dark(#fff1a3, #4d3f00);     /* the words a search matched */
+
+    /* Lines. Corners are square and nothing casts a shadow. */
+    --rule: 1px solid var(--line);
+    --rule-strong: 2px solid var(--text);
+  }
+
+  /* On a small screen the two largest sizes come down a step. */
+  @media (max-width: 40rem) {
+    :root {
+      --text-h2: 1.375rem;
+      --text-h1: 1.625rem;
+    }
+  }
+
+  /* What an email is drawn with, inside its frame. Plain-text emails take the page's colours;
+     HTML emails are written for a light page, so they get one whatever the page's scheme. */
+  :root {
+    --reader-font: var(--font);
+    --reader-text: var(--text);
+    --reader-page: var(--page);
+    --reader-link: var(--link);
+    --reader-html-text: #0b0c0c;
+    --reader-html-page: #ffffff;
+    --reader-html-link: #1a5fb4;
+  }
+
+  /* ==========================================================================
+     2. Elements
+     ========================================================================== */
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-size: var(--base-size);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* The app fills the window, and each of its parts scrolls on its own. */
+  body {
+    margin: 0;
+    font-family: var(--font);
+    font-size: var(--text-body);
+    line-height: var(--leading);
+    /* A word too long for its line, such as an address, breaks so the page never scrolls sideways. */
+    overflow-wrap: break-word;
+    color: var(--text);
+    background: var(--page);
+  }
+
+  /* ---------- Text ---------- */
+
+  h1,
+  h2,
+  h3 {
+    margin: 0 0 var(--space-3);
+    font-weight: 700;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: var(--text-h1);
+  }
+
+  h2 {
+    margin-top: var(--space-6);
+    font-size: var(--text-h2);
+  }
+
+  h3 {
+    margin-top: var(--space-5);
+    font-size: var(--text-h3);
+  }
+
+  p,
+  ul,
+  ol,
+  dl,
+  blockquote,
+  pre,
+  table,
+  details {
+    margin: 0 0 var(--space-3);
+  }
+
+  /* Running text stops at the measure, however wide the page is. */
+  p,
+  li,
+  dt,
+  dd,
+  blockquote,
+  label,
+  legend {
+    max-width: var(--measure);
+  }
+
+  ul,
+  ol {
+    padding-left: var(--space-4);
+  }
+
+  li {
+    margin-bottom: var(--space-1);
+  }
+
+  strong,
+  b {
+    font-weight: 700;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+
+  pre {
+    padding: var(--space-3);
+    overflow-x: auto;
+    background: var(--surface);
+  }
+
+  /* ---------- Links: for going somewhere ---------- */
+
+  a {
+    color: var(--link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.15em;
+  }
+
+  a:hover {
+    color: var(--link-hover);
+    text-decoration-thickness: 3px;
+  }
+
+  /* Where the keyboard is. The same on everything that can be reached. */
+  :is(a, button, input, textarea, select, summary):focus-visible {
+    outline: 3px solid var(--text);
+    outline-offset: 2px;
+  }
+
+  /* ---------- Buttons: for doing something ---------- */
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--touch);
+    padding: var(--space-1) var(--space-3);
+    border: var(--rule-strong);
+    border-radius: 0;
+    font: inherit;
+    color: var(--text);
+    background: var(--page);
+    cursor: pointer;
+    appearance: none;
+    touch-action: manipulation;
+  }
+
+  button:hover {
+    background: var(--surface);
+  }
+
+  button:active {
+    color: var(--page);
+    background: var(--text);
+  }
+
+  /* Switched off, and working, look the same. The words on the button say which. A working
+     button keeps the keyboard, so it is marked aria-disabled and is not switched off. */
+  button:is(:disabled, [aria-disabled="true"]) {
+    border-color: var(--line);
+    color: var(--muted);
+    background: var(--surface);
+    cursor: not-allowed;
+  }
+
+  /* ---------- Forms ---------- */
+
+  label,
+  legend {
+    display: block;
+    margin-bottom: var(--space-1);
+    padding: 0;
+    font-weight: 700;
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]),
+  textarea,
+  select {
+    display: block;
+    width: 100%;
+    max-width: var(--measure);
+    min-height: var(--touch);
+    padding: var(--space-1) var(--space-2);
+    border: var(--rule-strong);
+    border-radius: 0;
+    font: inherit;
+    font-size: max(1rem, 16px); /* a phone zooms in on anything smaller */
+    color: var(--text);
+    background: var(--page);
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]),
+  textarea {
+    appearance: none;
+  }
+
+  textarea {
+    min-height: calc(var(--touch) * 3);
+    line-height: var(--leading);
+    resize: vertical;
+  }
+
+  :is(input, textarea, select):disabled {
+    border-color: var(--line);
+    color: var(--muted);
+    background: var(--surface);
+    cursor: not-allowed;
+  }
+
+  :is(input, textarea, select)[aria-invalid="true"] {
+    border-color: var(--problem);
+  }
+
+  /* ==========================================================================
+     3. Patterns
+     ========================================================================== */
+
+  /* ---------- The top of every page ---------- */
+
+  /* The view's title and the app's buttons, with a heavy rule under them. */
+  .mm-header {
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 4px solid var(--text);
+  }
+
+  .mm-title {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-h3);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .mm-commands-button kbd {
+    margin-left: var(--space-2);
+    font-size: var(--text-small);
+    color: var(--muted);
+  }
+
+  /* ---------- Notices: something the page has to tell you ---------- */
+
+  .mm-notice {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-2) 0 var(--space-2) var(--space-3);
+    border-left: var(--space-2) solid var(--line);
+  }
+
+  .mm-notice > :first-child {
+    margin-top: 0;
+  }
+
+  .mm-notice > :last-child {
+    margin-bottom: 0;
+  }
+
+  /* Something is not working. */
+  .mm-notice.is-error {
+    border-left-color: var(--problem);
+  }
+
+  /* ---------- The screens before the app ---------- */
+
+  /* One column, centred, read from top to bottom. */
+  .mm-screen {
+    max-width: var(--page-width);
+    margin: 0 auto;
+    padding: var(--space-6) var(--space-3);
+  }
+
+  /* ---------- modestmail's own ---------- */
+
+  /* The panes sit side by side, separated by rules; on a narrow screen there is one at a time. */
+  .mm-sidebar,
+  .mm-list-pane {
+    border-right: var(--rule);
+  }
+
+  .mm-sidebar {
+    padding: var(--space-3);
+  }
+
+  .mm-panel + .mm-panel {
+    margin-top: var(--space-4);
+  }
+
+  .mm-panel :is(h2, h3) {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-body);
+  }
+
+  .mm-panel ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .mm-panel li {
+    margin: 0;
+  }
+
+  /* A panel's buttons are a list of places: the one you are in is marked like a selected row. */
+  .mm-panel button {
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    border-color: transparent;
+    border-left: 4px solid transparent;
+    text-align: left;
+  }
+
+  .mm-panel button[aria-current="page"] {
+    border-left-color: var(--text);
+    font-weight: 700;
+    background: var(--surface);
+  }
+
+  /* The thread list: one row per thread, separated by rules. */
+  .mm-list {
+    margin: 0;
+    padding: 0;
+  }
+
+  .mm-list:focus-visible {
+    outline: 3px solid var(--text);
+    outline-offset: -3px;
+  }
+
+  .mm-item {
+    max-width: none;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: var(--rule);
+    border-left: 4px solid transparent;
+    cursor: pointer;
+  }
+
+  .mm-item:hover {
+    background: var(--surface);
+  }
+
+  .mm-item.is-selected {
+    border-left-color: var(--text);
+    background: var(--surface);
+  }
+
+  .mm-item.is-unread :is(.mm-row-from, .mm-row-subject) {
+    font-weight: 700;
+  }
+
+  .mm-row {
+    column-gap: var(--space-3);
+  }
+
+  .mm-row-date,
+  .mm-row-preview,
+  .mm-row-count {
+    font-size: var(--text-small);
+    color: var(--muted);
+  }
+
+  .mm-row-date,
+  .mm-row-count {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .mm-more {
+    margin: var(--space-3);
+  }
+
+  .mm-empty,
+  .mm-reader-empty {
+    padding: var(--space-5) var(--space-3);
+    color: var(--muted);
+  }
+
+  .mm-list-pane > .mm-notice {
+    margin: var(--space-3);
+  }
+
+  /* The reader: the thread's subject, then each email, oldest first, separated by rules. */
+  .mm-reader {
+    padding: 0 var(--space-3);
+  }
+
+  .mm-thread-subject {
+    margin: var(--space-3) 0;
+    font-size: var(--text-h2);
+  }
+
+  .mm-email {
+    padding: var(--space-3) 0;
+    border-top: var(--rule);
+  }
+
+  .mm-email-header {
+    margin-bottom: var(--space-2);
+  }
+
+  .mm-email-header p {
+    margin: 0;
+  }
+
+  .mm-email-from {
+    font-weight: 700;
+  }
+
+  .mm-email-address {
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  .mm-email-to,
+  .mm-email-date {
+    font-size: var(--text-small);
+    color: var(--muted);
+  }
+
+  .mm-email-to > span + span {
+    margin-left: var(--space-2);
+  }
+
+  .mm-attachments {
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding: 0;
+  }
+
+  .mm-attachments li {
+    margin: 0;
+  }
+
+  /* The command bar: a box with a strong rule and no shadow. */
+  .mm-palette {
+    padding: var(--space-3);
+    border: var(--rule-strong);
+    border-radius: 0;
+    color: var(--text);
+    background: var(--page);
+  }
+
+  .mm-palette::backdrop {
+    background: color-mix(in srgb, var(--text) 25%, transparent);
+  }
+
+  .mm-palette-hint {
+    margin: 0 0 var(--space-1);
+    color: var(--muted);
+  }
+
+  .mm-palette-input {
+    max-width: none;
+  }
+
+  .mm-palette-list {
+    margin: var(--space-2) 0 0;
+    padding: 0;
+  }
+
+  .mm-palette-item {
+    gap: var(--space-2);
+    max-width: none;
+    margin: 0;
+    padding: var(--space-2);
+    border-left: 4px solid transparent;
+    cursor: pointer;
+  }
+
+  .mm-palette-item:hover {
+    background: var(--surface);
+  }
+
+  .mm-palette-item.is-active {
+    border-left-color: var(--text);
+    background: var(--surface);
+  }
+
+  .mm-palette-keys,
+  .mm-palette-item-hint {
+    font-size: var(--text-small);
+    color: var(--muted);
+  }
+
+  .mm-palette-keys {
+    font-family: var(--font-mono);
+  }
+
+  /* The status line, under a rule. */
+  .mm-status {
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-1) var(--space-3);
+    border-top: var(--rule);
+    font-size: var(--text-small);
+    color: var(--muted);
+  }
+
+  .mm-status-message {
+    max-width: none;
+    min-height: calc(var(--text-small) * var(--leading));
+    margin: 0;
+  }
+
+  .mm-status-message.is-error {
+    font-weight: 700;
+    color: var(--problem);
+  }
+
+  .mm-status-items {
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+  }
+
+  .mm-status-items li {
+    margin: 0;
+  }
+
+  /* On a narrow screen one pane fills the width, and the header needs the room the
+     shortcut took; a phone has no keyboard for it anyway. */
+  @media (max-width: 48rem) {
+    .mm-sidebar,
+    .mm-list-pane {
+      border-right: 0;
+    }
+
+    .mm-commands-button kbd {
+      display: none;
+    }
+  }
+}

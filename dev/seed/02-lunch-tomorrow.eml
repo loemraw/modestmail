@@ -1,0 +1,15 @@
+From: Morgan Demo <morgan@example.test>
+To: Alice <alice@example.test>
+Subject: Lunch tomorrow?
+Date: Fri, 04 Dec 2026 11:29:00 -0800
+Message-ID: <seed-02-lunch@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hey Alice,
+
+Are you free for lunch tomorrow? I was thinking of the noodle place on
+the corner around 12:30. Let me know if another time works better.
+
+Morgan

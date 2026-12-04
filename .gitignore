@@ -1,1 +1,4 @@
 .claude/
+web/vendor/
+__pycache__/
+tests/e2e/output/
