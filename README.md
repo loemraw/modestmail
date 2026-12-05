@@ -9,8 +9,9 @@ its own.
   data, is a JMAP request to the mail server. It uses only JMAP's standards and the IETF
   drafts under [Where data lives](#where-data-lives), never Stalwart's own API.
 - **A small core.** The core does the basics of a mailbox: it connects to your account,
-  lists the Inbox's threads, shows the thread you open, writes new mail and replies, marks
-  threads read or unread, moves them to Trash, and offers every action in a command bar.
+  lists the Inbox's threads, shows the thread you open, keeps both up to date as mail arrives
+  and changes, writes new mail and replies, marks threads read or unread, moves them to Trash,
+  and offers every action in a command bar.
 - **Private by default.** An email can't run scripts, and can't load anything from the web
   (which would tell its sender you opened it) until you choose Load images for it.
 - **Everything else is a plugin.** Folders, search, archiving, keyboard shortcuts in the style
@@ -80,6 +81,9 @@ own origin and sends its requests there with the site's cookies, so it needs a p
 
 - The proxy serves the page and Stalwart on one hostname. It passes `/.well-known/jmap` and
   `/jmap/` to Stalwart and serves everything else from `web/`.
+- The proxy passes on Stalwart's event stream, the long-lived response at the session's
+  `eventSourceUrl` (under `/jmap/`), as it arrives, without buffering it, so the page hears of
+  changes as they happen.
 - The proxy signs people in before they reach the page, and adds the mail account's
   credentials to every request it passes to Stalwart, for example `Authorization: Basic` with
   an app password.

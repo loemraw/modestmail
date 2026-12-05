@@ -90,6 +90,19 @@ function toRow(email, thread) {
   };
 }
 
+const SHOWN_ROW_FIELDS = ["threadId", "from", "count", "receivedAt", "subject", "preview", "unread"];
+
+/**
+ * Whether two rows look the same: every field a row shows is equal.
+ *
+ * @param {ThreadRow} a
+ * @param {ThreadRow} b
+ * @returns {boolean}
+ */
+export function sameRow(a, b) {
+  return SHOWN_ROW_FIELDS.every((field) => a[field] === b[field]);
+}
+
 /**
  * Formats when an email arrived for a list row: the time if it was today, the day and month if
  * it was earlier this year, otherwise with the year as well.

@@ -93,6 +93,7 @@ class InboxTests(support.PageTestCase):
         support.change_jmap_requests(self.page, change)
 
     def test_show_more_loads_the_next_threads(self):
+        support.turn_off_live_updates(self.page)
         self.small_pages()
         support.open_inbox(self.page)
 
@@ -144,6 +145,7 @@ class InboxTests(support.PageTestCase):
         self.assertEqual(len(subjects), len(set(subjects)))
 
     def test_show_more_answers_one_click_at_a_time(self):
+        support.turn_off_live_updates(self.page)
         self.small_pages()
         support.open_inbox(self.page)
 
@@ -208,6 +210,7 @@ class InboxTests(support.PageTestCase):
                 asked_limits.append(arguments["limit"])
                 arguments["limit"] //= 10
 
+        support.turn_off_live_updates(self.page)
         self.page.route("**/.well-known/jmap", limit_to_seventy)
         support.change_jmap_requests(self.page, small_pages)
         support.open_inbox(self.page)
@@ -228,6 +231,7 @@ class InboxTests(support.PageTestCase):
                     "conditions": [arguments["filter"], {"subject": "no seeded email has this subject"}],
                 }
 
+        support.turn_off_live_updates(self.page)
         self.small_pages(empty_from_the_second_query)
         support.open_inbox(self.page)
         self.page.locator(".mm-more").click()

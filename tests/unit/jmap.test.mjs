@@ -28,6 +28,7 @@ test("fetchSession fetches the session URL with no options and returns the usern
     maxObjectsInGet: 500,
     canSend: false,
     downloadUrl: "",
+    eventSourceUrl: "",
     raw: session,
   });
 });
@@ -131,6 +132,19 @@ test("fetchSession returns an empty downloadUrl when the session's isn't a strin
   for (const downloadUrl of [null, 7, true, {}, ["/jmap/download/{blobId}"]]) {
     const body = JSON.stringify({ ...session, downloadUrl });
     assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).downloadUrl, "", JSON.stringify(downloadUrl));
+  }
+});
+
+test("fetchSession keeps the event source URL template as the server sent it", async () => {
+  const eventSourceUrl = "/jmap/eventsource/?types={types}&closeafter={closeafter}&ping={ping}";
+  const body = JSON.stringify({ ...session, eventSourceUrl });
+  assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).eventSourceUrl, eventSourceUrl);
+});
+
+test("fetchSession gives an empty event source URL when the session has none or one that isn't a string", async () => {
+  for (const eventSourceUrl of [undefined, null, 7, ["/jmap/eventsource/"]]) {
+    const body = JSON.stringify({ ...session, eventSourceUrl });
+    assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).eventSourceUrl, "", String(eventSourceUrl));
   }
 });
 

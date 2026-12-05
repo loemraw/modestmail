@@ -47,6 +47,8 @@ function unreachable(url, error) {
  *   submission.
  * @property {string} downloadUrl The session's downloadUrl template as the server sent it, or "" if
  *   it sent none.
+ * @property {string} eventSourceUrl The URL template of the server's event source for push (RFC 8620,
+ *   section 7.3), as the server sent it, or "" if it sent none.
  * @property {Object} raw The parsed session as the server sent it.
  */
 
@@ -106,6 +108,7 @@ export async function fetchSession({ fetch, sessionUrl }) {
     maxObjectsInGet: Number.isInteger(maxObjectsInGet) && maxObjectsInGet > 0 ? maxObjectsInGet : DEFAULT_MAX_OBJECTS_IN_GET,
     canSend: Object.hasOwn(session.capabilities ?? {}, SUBMISSION_CAPABILITY),
     downloadUrl: typeof session.downloadUrl === "string" ? session.downloadUrl : "",
+    eventSourceUrl: typeof session.eventSourceUrl === "string" ? session.eventSourceUrl : "",
     raw: session,
   };
 }

@@ -1,22 +1,43 @@
 // The boot sequence: config, then themes, then the JMAP session, then the app's frame, the plugins
-// and the Inbox, then the thread the address names. When the page can't start, a screen says why.
+// and the Inbox, then the thread the address names, then live updates. When the page can't start, a
+// screen says why.
 
 import { openComposer } from "./composer.js";
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
 import { showEmail } from "./email-frame.js";
 import { createRequester, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
+import { startLiveUpdates } from "./live.js";
 import { createNotices } from "./notices.js";
 import { pluginProblem, startPlugins } from "./plugins.js";
-import { bodyParts, fetchThread, formatAddressList, formatEmailDate, formatSize, threadHash, threadIdFromHash } from "./thread.js";
-import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE } from "./threads.js";
+import {
+  bodyParts,
+  fetchEmails,
+  fetchThread,
+  fetchThreadEmailIds,
+  formatAddressList,
+  formatEmailDate,
+  formatSize,
+  planThreadUpdate,
+  threadHash,
+  threadIdFromHash,
+} from "./thread.js";
+import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE, sameRow } from "./threads.js";
 
 const root = document.getElementById("app");
+const rowOfItem = new WeakMap();
+const emailOfSection = new WeakMap();
 
 let openThreadId = null;
 let readerTurn = 0;
+let listTurn = 0;
+let shownListTurn = 0;
+let threadRefreshMissed = false;
+let threadRefreshes = Promise.resolve();
+let live = null;
 
 function showScreen({ title, message, label, action }) {
+  live?.stop();
   root.replaceChildren(
     h(
       "main",
@@ -90,7 +111,7 @@ function listPane() {
 function buildRow(row) {
   const selected = row.threadId === openThreadId;
   const classes = ["mm-item", row.unread && "is-unread", selected && "is-selected"].filter(Boolean);
-  return h(
+  const item = h(
     "li",
     { class: classes.join(" "), "data-thread-id": row.threadId },
     h(
@@ -103,75 +124,133 @@ function buildRow(row) {
       h("span", { class: "mm-row-preview" }, row.preview),
     ),
   );
+  rowOfItem.set(item, row);
+  return item;
 }
 
 // Below the list: the button while there are more threads to load and the server allows asking
 // for more; otherwise, if threads are left out, a note saying so.
-function updateListEnd(inbox, page, limit, button) {
+function updateListEnd(inbox, page) {
   const pane = listPane();
   const hasMore = page.ids.length < page.total;
-  const canAskForMore = limit < inbox.maxObjectsInGet;
+  const canAskForMore = inbox.shownLimit < inbox.maxObjectsInGet;
+  const button = pane.querySelector(".mm-more");
   pane.querySelector(".mm-list-limit")?.remove();
   if (hasMore && canAskForMore) {
-    if (!button.isConnected) {
-      pane.append(button);
+    if (button === null) {
+      pane.append(buildMoreButton(inbox));
     }
     return;
   }
-  button.remove();
+  button?.remove();
   if (hasMore) {
     pane.append(h("p", { class: "mm-list-limit" }, `Showing the newest ${inbox.maxObjectsInGet} threads.`));
   }
 }
 
-async function loadMore(inbox, state, list, button) {
+function buildMoreButton(inbox) {
+  const button = h("button", { type: "button", class: "mm-more", onClick: () => loadMore(inbox, button) }, "Show more");
+  return button;
+}
+
+// Fetches the newest limit threads and shows them, unless the list already shows the answer to a
+// fetch that started later.
+async function fetchAndUpdateList(inbox, limit) {
+  const turn = ++listTurn;
+  inbox.wantedLimit = Math.max(inbox.wantedLimit, limit);
+  const page = await fetchThreadPage(inbox.request, { mailboxId: inbox.mailboxId, limit });
+  if (turn <= shownListTurn || listPane() === null) {
+    return;
+  }
+  shownListTurn = turn;
+  inbox.shownLimit = limit;
+  updateList(inbox, page);
+}
+
+// While the pane shows a list and the mailbox still has mail, the list changes in place, so the
+// pane keeps its scroll position and a focused row keeps focus.
+function updateList(inbox, page) {
+  const pane = listPane();
+  const list = pane.querySelector(".mm-list");
+  const showsEmpty = pane.querySelector(".mm-list-empty") !== null;
+  if (showsEmpty && page.total === 0) {
+    return;
+  }
+  if (list === null || page.total === 0) {
+    showList(inbox, page);
+    return;
+  }
+  const focused = document.activeElement;
+  const focusedThreadId = focused?.matches(".mm-row") && list.contains(focused) ? focused.closest(".mm-item").dataset.threadId : null;
+  updateItems(list, page.rows);
+  const focusedItem = [...list.children].find((item) => item.dataset.threadId === focusedThreadId);
+  focusedItem?.querySelector(".mm-row").focus({ preventScroll: true });
+  updateListEnd(inbox, page);
+}
+
+// A row that hasn't changed keeps its item, untouched, so that a press on it isn't lost; an item
+// moves only when it isn't already in its place.
+function updateItems(list, rows) {
+  const shownItems = new Map([...list.children].map((item) => [item.dataset.threadId, item]));
+  const items = rows.map((row) => {
+    const shown = shownItems.get(row.threadId);
+    return shown && sameRow(rowOfItem.get(shown), row) ? shown : buildRow(row);
+  });
+  const kept = new Set(items);
+  for (const item of shownItems.values()) {
+    if (!kept.has(item)) {
+      item.remove();
+    }
+  }
+  items.forEach((item, index) => {
+    if (list.children[index] !== item) {
+      list.insertBefore(item, list.children[index] ?? null);
+    }
+  });
+}
+
+async function loadMore(inbox, button) {
   if (button.getAttribute("aria-disabled") === "true") {
     return;
   }
   button.setAttribute("aria-disabled", "true");
   try {
-    const limit = Math.min(state.limit + PAGE_SIZE, inbox.maxObjectsInGet);
-    const page = await fetchThreadPage(inbox.request, { mailboxId: inbox.mailboxId, limit });
-    state.limit = limit;
-    if (page.total === 0) {
-      showList(inbox, page, limit);
-      return;
-    }
-    list.replaceChildren(...page.rows.map(buildRow));
-    button.removeAttribute("aria-disabled");
-    updateListEnd(inbox, page, limit, button);
+    await fetchAndUpdateList(inbox, Math.min(inbox.shownLimit + PAGE_SIZE, inbox.maxObjectsInGet));
   } catch (error) {
     showConnectionProblem(error);
+  } finally {
+    button.removeAttribute("aria-disabled");
   }
 }
 
-function showList(inbox, page, limit) {
+function showList(inbox, page) {
   const pane = listPane();
   pane.replaceChildren(h("h2", { class: "mm-list-title" }, "Inbox"));
   if (page.total === 0) {
     pane.append(h("p", { class: "mm-list-empty" }, "No mail in the Inbox."));
     return;
   }
-  const list = h("ul", { class: "mm-list" }, page.rows.map(buildRow));
-  const state = { limit };
-  const button = h("button", { type: "button", class: "mm-more", onClick: () => loadMore(inbox, state, list, button) }, "Show more");
-  pane.append(list);
-  updateListEnd(inbox, page, limit, button);
+  pane.append(h("ul", { class: "mm-list" }, page.rows.map(buildRow)));
+  updateListEnd(inbox, page);
 }
 
+// Resolves to the list's state, which Show more and live updates share: the Inbox and how to ask
+// for its threads; shownLimit, how many threads the list's answer asked for; and wantedLimit, the
+// most any fetch has asked for. Resolves to null when the Inbox couldn't be shown.
 async function showInbox(request, maxObjectsInGet, attachmentUrl) {
+  let inbox;
   try {
     const mailboxId = await findInbox(request);
-    const limit = Math.min(PAGE_SIZE, maxObjectsInGet);
-    const page = await fetchThreadPage(request, { mailboxId, limit });
-    showList({ request, mailboxId, maxObjectsInGet }, page, limit);
+    inbox = { request, mailboxId, maxObjectsInGet, shownLimit: 0, wantedLimit: 0 };
+    await fetchAndUpdateList(inbox, Math.min(PAGE_SIZE, maxObjectsInGet));
   } catch (error) {
     showConnectionProblem(error);
-    return;
+    return null;
   }
   const followHash = () => showThreadFromHash(request, attachmentUrl);
   window.addEventListener("hashchange", followHash);
   followHash();
+  return inbox;
 }
 
 function reader() {
@@ -262,26 +341,29 @@ function buildEmail(email, attachmentUrl) {
 }
 
 function buildEmailOrProblem(email, attachmentUrl) {
+  let section;
   try {
-    return buildEmail(email, attachmentUrl);
+    section = buildEmail(email, attachmentUrl);
   } catch (error) {
-    return h(
+    section = h(
       "section",
       { class: "mm-email", "data-email-id": email.id },
       h("p", { class: "mm-email-problem" }, `Couldn't show this email: ${error.message}`),
     );
   }
+  emailOfSection.set(section, email);
+  return section;
+}
+
+function threadSubject(firstEmail) {
+  return firstEmail?.subject || "(no subject)";
 }
 
 function buildThread(thread, attachmentUrl) {
   return h(
     "article",
     { class: "mm-thread" },
-    h(
-      "header",
-      { class: "mm-thread-header" },
-      h("h2", { class: "mm-thread-subject" }, thread.emails[0]?.subject || "(no subject)"),
-    ),
+    h("header", { class: "mm-thread-header" }, h("h2", { class: "mm-thread-subject" }, threadSubject(thread.emails[0]))),
     thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl)),
   );
 }
@@ -295,6 +377,7 @@ function isCurrent(turn) {
 async function openThread(request, threadId, attachmentUrl) {
   const turn = ++readerTurn;
   openThreadId = threadId;
+  threadRefreshMissed = false;
   root.querySelector(".mm-app").classList.add("is-reading");
   markOpenThread();
   showReaderNote("Loading…");
@@ -308,6 +391,10 @@ async function openThread(request, threadId, attachmentUrl) {
       return;
     }
     showInReader(buildThread(thread, attachmentUrl));
+    if (threadRefreshMissed) {
+      threadRefreshMissed = false;
+      refreshOpenThreadInOrder(request, attachmentUrl).catch(handleRefreshFailure);
+    }
   } catch (error) {
     if (!isCurrent(turn)) {
       return;
@@ -326,6 +413,98 @@ function closeThread() {
   root.querySelector(".mm-app").classList.remove("is-reading");
   markOpenThread();
   reader().replaceChildren();
+}
+
+// Emails that stay keep their sections, untouched: moving or rebuilding one would reload its frame.
+function applyThreadUpdate(plan, newEmails, attachmentUrl) {
+  const thread = reader().querySelector(".mm-thread");
+  const sections = new Map([...thread.querySelectorAll("section.mm-email")].map((section) => [section.dataset.emailId, section]));
+  for (const id of plan.remove) {
+    sections.get(id).remove();
+  }
+  const newEmailsById = new Map(newEmails.map((email) => [email.id, email]));
+  for (const { id, beforeId } of plan.insert) {
+    if (!newEmailsById.has(id)) {
+      continue;
+    }
+    const section = buildEmailOrProblem(newEmailsById.get(id), attachmentUrl);
+    if (beforeId === null) {
+      thread.append(section);
+    } else {
+      sections.get(beforeId).before(section);
+    }
+  }
+  const subject = threadSubject(emailOfSection.get(thread.querySelector("section.mm-email")));
+  const heading = thread.querySelector(".mm-thread-subject");
+  if (heading.textContent !== subject) {
+    heading.textContent = subject;
+  }
+}
+
+async function refreshOpenThread(request, attachmentUrl) {
+  const turn = readerTurn;
+  const threadId = openThreadId;
+  if (threadId === null || reader() === null) {
+    return;
+  }
+  // A thread still loading may have been fetched before this change: it is refreshed once it shows.
+  if (!reader().querySelector(".mm-thread")) {
+    threadRefreshMissed = true;
+    return;
+  }
+  const ids = await fetchThreadEmailIds(request, threadId);
+  if (!isCurrent(turn)) {
+    return;
+  }
+  if (ids === null) {
+    showReaderNote("This thread no longer exists.");
+    return;
+  }
+  const shownIds = [...reader().querySelectorAll("section.mm-email")].map((section) => section.dataset.emailId);
+  const plan = planThreadUpdate(shownIds, ids);
+  if (plan === null) {
+    const thread = await fetchThread(request, threadId);
+    if (!isCurrent(turn)) {
+      return;
+    }
+    if (thread === null) {
+      showReaderNote("This thread no longer exists.");
+      return;
+    }
+    showInReader(buildThread(thread, attachmentUrl));
+    return;
+  }
+  if (plan.remove.length === 0 && plan.insert.length === 0) {
+    return;
+  }
+  const newEmails = plan.insert.length > 0 ? await fetchEmails(request, plan.insert.map(({ id }) => id)) : [];
+  if (isCurrent(turn)) {
+    applyThreadUpdate(plan, newEmails, attachmentUrl);
+  }
+}
+
+// Thread refreshes run one after another, so that each plans from what the one before it showed.
+function refreshOpenThreadInOrder(request, attachmentUrl) {
+  const refreshed = threadRefreshes.then(() => refreshOpenThread(request, attachmentUrl));
+  threadRefreshes = refreshed.catch(() => {});
+  return refreshed;
+}
+
+// Other failures wait for the next change or reconnection, which refreshes again.
+function handleRefreshFailure(error) {
+  if (error instanceof RequestRefused) {
+    showConnectionProblem(error);
+  }
+}
+
+// Brings the list and the open thread up to date with the server.
+async function refresh(inbox, attachmentUrl) {
+  try {
+    await fetchAndUpdateList(inbox, inbox.wantedLimit);
+    await refreshOpenThreadInOrder(inbox.request, attachmentUrl);
+  } catch (error) {
+    handleRefreshFailure(error);
+  }
 }
 
 function showThreadFromHash(request, attachmentUrl) {
@@ -392,7 +571,18 @@ async function boot() {
     },
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
-  await showInbox(request, session.maxObjectsInGet, attachmentUrl);
+  const inbox = await showInbox(request, session.maxObjectsInGet, attachmentUrl);
+  if (inbox === null || session.eventSourceUrl === "") {
+    return;
+  }
+  live = startLiveUpdates({
+    url: fillUrlTemplate(session.eventSourceUrl, { types: "Email", closeafter: "no", ping: "30" }, sessionUrl),
+    accountId: session.accountId,
+    createEventSource: (url) => new EventSource(url),
+    setTimeout: (...args) => setTimeout(...args),
+    clearTimeout: (...args) => clearTimeout(...args),
+    refresh: () => refresh(inbox, attachmentUrl),
+  });
 }
 
 boot();
