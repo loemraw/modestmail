@@ -103,6 +103,11 @@
 
   /* ---------- The reader ---------- */
 
+  .mm-email-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
   .mm-email-body {
     display: block;
     width: 100%;
@@ -188,6 +193,16 @@
   .mm-composer-message textarea {
     min-height: 12rem;
     resize: vertical;
+  }
+
+  .mm-composer-attachment {
+    display: flex;
+    align-items: center;
+  }
+
+  .mm-composer-attachment-name {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .mm-composer-actions {

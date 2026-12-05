@@ -1,12 +1,14 @@
 // The boot sequence: config, then themes, then the JMAP session, then the app's frame, the plugins
 // and the Inbox, then the thread the address names. When the page can't start, a screen says why.
 
+import { composeInitial } from "./compose.js";
 import { openComposer } from "./composer.js";
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
 import { showEmail } from "./email-frame.js";
 import { createRequester, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
 import { createNotices } from "./notices.js";
+import { htmlToText } from "./plain-text.js";
 import { pluginProblem, startPlugins } from "./plugins.js";
 import { bodyParts, fetchThread, formatAddressList, formatEmailDate, formatSize, threadHash, threadIdFromHash } from "./thread.js";
 import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE } from "./threads.js";
@@ -159,7 +161,7 @@ function showList(inbox, page, limit) {
   updateListEnd(inbox, page, limit, button);
 }
 
-async function showInbox(request, maxObjectsInGet, attachmentUrl) {
+async function showInbox(request, maxObjectsInGet, attachmentUrl, openComposerFor) {
   try {
     const mailboxId = await findInbox(request);
     const limit = Math.min(PAGE_SIZE, maxObjectsInGet);
@@ -169,7 +171,7 @@ async function showInbox(request, maxObjectsInGet, attachmentUrl) {
     showConnectionProblem(error);
     return;
   }
-  const followHash = () => showThreadFromHash(request, attachmentUrl);
+  const followHash = () => showThreadFromHash(request, attachmentUrl, openComposerFor);
   window.addEventListener("hashchange", followHash);
   followHash();
 }
@@ -215,7 +217,25 @@ function buildAttachment(part, attachmentUrl) {
   );
 }
 
-function buildEmail(email, attachmentUrl) {
+function plainTextOf(email) {
+  return bodyParts(email)
+    .map((part) => (part.kind === "html" ? htmlToText(part.value) : part.value))
+    .join("\n\n");
+}
+
+function buildEmailActions(email, openComposerFor) {
+  const action = (className, kind, label) =>
+    h("button", { type: "button", class: className, onClick: () => openComposerFor(kind, email) }, label);
+  return h(
+    "div",
+    { class: "mm-email-actions" },
+    action("mm-reply", "reply", "Reply"),
+    action("mm-reply-all", "replyAll", "Reply all"),
+    action("mm-forward", "forward", "Forward"),
+  );
+}
+
+function buildEmail(email, attachmentUrl, openComposerFor) {
   const shown = showEmail(email);
   const sender = email.from?.[0];
   const truncated = bodyParts(email).some((part) => part.truncated);
@@ -249,6 +269,7 @@ function buildEmail(email, attachmentUrl) {
       email.to?.length > 0 && h("p", { class: "mm-email-to" }, `To: ${formatAddressList(email.to)}`),
       email.cc?.length > 0 && h("p", { class: "mm-email-cc" }, `Cc: ${formatAddressList(email.cc)}`),
     ),
+    openComposerFor && buildEmailActions(email, openComposerFor),
     truncated && h("p", { class: "mm-email-truncated" }, "This email is too long to show in full."),
     loadImagesButton,
     shown.element,
@@ -261,9 +282,9 @@ function buildEmail(email, attachmentUrl) {
   );
 }
 
-function buildEmailOrProblem(email, attachmentUrl) {
+function buildEmailOrProblem(email, attachmentUrl, openComposerFor) {
   try {
-    return buildEmail(email, attachmentUrl);
+    return buildEmail(email, attachmentUrl, openComposerFor);
   } catch (error) {
     return h(
       "section",
@@ -273,7 +294,7 @@ function buildEmailOrProblem(email, attachmentUrl) {
   }
 }
 
-function buildThread(thread, attachmentUrl) {
+function buildThread(thread, attachmentUrl, openComposerFor) {
   return h(
     "article",
     { class: "mm-thread" },
@@ -282,7 +303,7 @@ function buildThread(thread, attachmentUrl) {
       { class: "mm-thread-header" },
       h("h2", { class: "mm-thread-subject" }, thread.emails[0]?.subject || "(no subject)"),
     ),
-    thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl)),
+    thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl, openComposerFor)),
   );
 }
 
@@ -292,7 +313,7 @@ function isCurrent(turn) {
   return turn === readerTurn && reader() !== null;
 }
 
-async function openThread(request, threadId, attachmentUrl) {
+async function openThread(request, threadId, attachmentUrl, openComposerFor) {
   const turn = ++readerTurn;
   openThreadId = threadId;
   root.querySelector(".mm-app").classList.add("is-reading");
@@ -307,7 +328,7 @@ async function openThread(request, threadId, attachmentUrl) {
       showReaderNote("This thread no longer exists.");
       return;
     }
-    showInReader(buildThread(thread, attachmentUrl));
+    showInReader(buildThread(thread, attachmentUrl, openComposerFor));
   } catch (error) {
     if (!isCurrent(turn)) {
       return;
@@ -328,7 +349,7 @@ function closeThread() {
   reader().replaceChildren();
 }
 
-function showThreadFromHash(request, attachmentUrl) {
+function showThreadFromHash(request, attachmentUrl, openComposerFor) {
   // A screen saying the page can't go on may have taken the app's place.
   if (!reader()) {
     return;
@@ -337,7 +358,7 @@ function showThreadFromHash(request, attachmentUrl) {
   if (threadId === null) {
     closeThread();
   } else {
-    openThread(request, threadId, attachmentUrl);
+    openThread(request, threadId, attachmentUrl, openComposerFor);
   }
 }
 
@@ -383,6 +404,14 @@ async function boot() {
           { accountId: session.accountId, blobId: part.blobId, name: nameInDownloadUrl(part), type: "application/octet-stream" },
           sessionUrl,
         );
+  const openComposerFor = session.canSend
+    ? (kind, email) => {
+        const text = plainTextOf(email);
+        const dateText = formatEmailDate(email.receivedAt);
+        const initial = composeInitial(kind, email, { ownAddress: session.username, text, dateText });
+        openComposer({ request, username: session.username, initial });
+      }
+    : null;
   const notices = showFrame(session, request);
   await startPlugins(config.plugins, {
     importModule: (url) => import(url),
@@ -392,7 +421,7 @@ async function boot() {
     },
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
-  await showInbox(request, session.maxObjectsInGet, attachmentUrl);
+  await showInbox(request, session.maxObjectsInGet, attachmentUrl, openComposerFor);
 }
 
 boot();

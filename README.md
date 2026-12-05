@@ -9,8 +9,8 @@ its own.
   data, is a JMAP request to the mail server. It uses only JMAP's standards and the IETF
   drafts under [Where data lives](#where-data-lives), never Stalwart's own API.
 - **A small core.** The core does the basics of a mailbox: it connects to your account,
-  lists the Inbox's threads, shows the thread you open, writes new mail and replies, marks
-  threads read or unread, moves them to Trash, and offers every action in a command bar.
+  lists the Inbox's threads, shows the thread you open, writes new mail, replies and forwards,
+  marks threads read or unread, moves them to Trash, and offers every action in a command bar.
 - **Private by default.** An email can't run scripts, and can't load anything from the web
   (which would tell its sender you opened it) until you choose Load images for it.
 - **Everything else is a plugin.** Folders, search, archiving, keyboard shortcuts in the style
