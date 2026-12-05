@@ -112,7 +112,7 @@ function createComposer() {
   }
 
   function sendOnControlEnter(event) {
-    if (event.key !== "Enter" || event.isComposing) {
+    if (event.key !== "Enter" || event.isComposing || event.defaultPrevented) {
       return;
     }
     if (event.ctrlKey || event.metaKey) {

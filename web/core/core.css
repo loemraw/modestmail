@@ -31,7 +31,8 @@
     min-width: 0;
   }
 
-  .mm-compose {
+  .mm-compose,
+  .mm-commands {
     flex: 0 0 auto;
   }
 
@@ -192,6 +193,33 @@
 
   .mm-composer-actions {
     display: flex;
+  }
+
+  /* ---------- The command bar: a dialog over the app, its list scrolling when long ---------- */
+
+  .mm-command-bar {
+    box-sizing: border-box;
+    width: min(36rem, 100vw - 2rem);
+    /* The browser's own limit for a modal dialog would make it narrower on a small screen. */
+    max-width: none;
+    margin-top: 10dvh;
+    max-height: 80dvh;
+  }
+
+  /* Only while open: a display of its own would show the closed dialog. */
+  .mm-command-bar[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mm-command-input {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .mm-command-list {
+    overflow-y: auto;
+    min-height: 0;
   }
 
   /* ---------- Narrow screens: the list or the open thread, and the composer fills the screen ---------- */
