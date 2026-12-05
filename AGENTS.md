@@ -11,9 +11,9 @@ Read first: `README.md` (what this is, configuration, development) and `docs/the
   indent, double quotes, semicolons.
 - No third-party code in the page except DOMPurify, which sanitises emails. Python scripts use
   the standard library only, pass argument lists, and never use `shell=True`.
-- Logic that doesn't need the page, such as `config.js`, doesn't touch the DOM or browser
-  globals: it takes what it needs (fetch, storage, the clock) as arguments, so `node --test`
-  can test it. DOM code lives in `main.js` and `dom.js`.
+- Logic that doesn't need the page, such as `config.js` and `jmap.js`, doesn't touch the DOM
+  or browser globals: it takes what it needs (fetch, storage, the clock) as arguments, so
+  `node --test` can test it. DOM code lives in `main.js` and `dom.js`.
 - The core stays small. A feature that can be a plugin is a plugin, written against the same
   API as everyone else's.
 - The class names in `docs/themes.md` are the contract with themes: keep them, and document

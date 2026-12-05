@@ -290,6 +290,15 @@
     text-overflow: ellipsis;
   }
 
+  .mm-account {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-small);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--muted);
+  }
+
   /* ---------- The screens before the app ---------- */
 
   /* One column, centred, read from top to bottom. */

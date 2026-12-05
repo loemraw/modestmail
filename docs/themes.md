@@ -43,7 +43,7 @@ dark setting.
 | `--font-mono` | Code. |
 | `--base-size` | The root font size, as a percentage. |
 | `--leading` | Line height. |
-| `--text-small` | Small text; defined for themes, unused by default. |
+| `--text-small` | The account's name in the header. |
 | `--text-body` | Body text. |
 | `--text-h3`, `--text-h2`, `--text-h1` | Heading sizes: the header's title uses `--text-h3`, the screens before the app `--text-h1`. `--text-h2` and `--text-h1` come down a step below 40rem. |
 
@@ -64,7 +64,7 @@ dark setting.
 |---|---|
 | `--page` | What everything sits on. |
 | `--text` | Words, and the lines that matter. |
-| `--muted` | Words that support other words: switched-off buttons and inputs. |
+| `--muted` | Words that support other words: the account's name in the header, switched-off buttons and inputs. |
 | `--line` | Lines that separate. |
 | `--surface` | Something under the pointer, or switched off. |
 | `--link`, `--link-hover` | Links. |
@@ -89,6 +89,7 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 <div class="mm-app">
   <header class="mm-header">
     <h1 class="mm-title">modestmail</h1>
+    <p class="mm-account">alice@example.test</p>
   </header>
   <div class="mm-main">
     <section class="mm-list-pane" aria-label="Threads"></section>
@@ -100,6 +101,7 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-app`: the whole app, filling the window.
 - `.mm-header`: the bar at the top.
 - `.mm-title`: the app's name, in the header.
+- `.mm-account`: the name of the account the page is connected to, in the header.
 - `.mm-main`: holds the two panes.
 - `.mm-list-pane`: the pane on the left.
 - `.mm-reader`: the pane on the right.

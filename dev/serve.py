@@ -5,17 +5,21 @@
                          [--config dev/config.json] [--web web]
 
 GET and HEAD of a file under --web serve that file (/ serves index.html), and /config.json serves
---config. Every other request is passed on to Stalwart unchanged, Host header included, except
-WebSocket upgrades and request bodies sent in chunks: the client sends neither.
+--config. Every other request is passed on to Stalwart, Host header included, with the dev
+account's credentials in place of any Authorization header the browser sent, as the sign-in
+proxy in front of Stalwart does in a deployment. Stalwart's WWW-Authenticate headers are left
+out of its answers, so the browser never asks for a password itself. WebSocket upgrades and
+request bodies sent in chunks are not passed on: the client sends neither.
 """
 
 import argparse
+import base64
 import http.client
 import http.server
 import os
 import urllib.parse
 
-from stalwart import HOST_PORT, PUBLIC_URL
+from stalwart import HOST_PORT, PASSWORD, PUBLIC_URL, USER
 
 REPOSITORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -121,8 +125,9 @@ class DevServerHandler(http.server.BaseHTTPRequestHandler):
         try:
             stalwart.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
             for name, value in self.headers.items():
-                if name.lower() not in HOP_BY_HOP_HEADERS:
+                if name.lower() not in HOP_BY_HOP_HEADERS and name.lower() != "authorization":
                     stalwart.putheader(name, value)
+            stalwart.putheader("Authorization", self.server.authorization)
             stalwart.endheaders(body)
             response = stalwart.getresponse()
         except OSError as error:
@@ -140,7 +145,7 @@ class DevServerHandler(http.server.BaseHTTPRequestHandler):
         """Pass Stalwart's response on chunk by chunk, so event streams arrive as they are sent."""
         self.send_response_only(response.status, response.reason)
         for name, value in response.getheaders():
-            if name.lower() not in HOP_BY_HOP_HEADERS:
+            if name.lower() not in HOP_BY_HOP_HEADERS and name.lower() != "www-authenticate":
                 self.send_header(name, value)
         has_body = self.command != "HEAD" and response.status not in (204, 304) and response.status >= 200
         rechunk = has_body and response.getheader("Content-Length") is None
@@ -176,8 +181,10 @@ def main():
     server.config_path = os.path.abspath(arguments.config)
     server.stalwart_host = stalwart.hostname
     server.stalwart_port = stalwart.port or 80
+    server.authorization = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
     print(f"Serving {server.web_root} at http://127.0.0.1:{arguments.port}/", flush=True)
     print(f"Everything else goes to Stalwart at {arguments.stalwart}", flush=True)
+    print(f"Requests to Stalwart sign in as {USER}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

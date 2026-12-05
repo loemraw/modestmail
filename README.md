@@ -4,13 +4,13 @@ A webmail client for one person and one mail account on a Stalwart server. It ru
 in the browser as static files and talks to the server only over JMAP; it has no server of
 its own.
 
-- **One person, one account.** It signs in to one account and shows that account's own mail.
+- **One person, one account.** It connects to one account and shows that account's own mail.
 - **JMAP, made for Stalwart.** Everything it does, from reading mail to keeping plugins'
   data, is a JMAP request to the mail server. It uses only JMAP's standards and the IETF
   drafts under [Where data lives](#where-data-lives), never Stalwart's own API.
-- **A small core.** The core does the basics of a mailbox: it signs you in, lists the
-  Inbox's threads, shows the thread you open, writes new mail and replies, marks threads read
-  or unread, moves them to Trash, and offers every action in a command bar.
+- **A small core.** The core does the basics of a mailbox: it connects to your account,
+  lists the Inbox's threads, shows the thread you open, writes new mail and replies, marks
+  threads read or unread, moves them to Trash, and offers every action in a command bar.
 - **Everything else is a plugin.** Folders, search, archiving, keyboard shortcuts in the style
   you like, and smarter features are plugins: ordinary JavaScript modules listed in
   `config.json`, written against the same API the core's own defaults use. A plugin can add
@@ -37,9 +37,9 @@ Only what belongs to one browser stays in that browser.
 A change to metadata or to a file changes the account's state like any other change, so push
 tells every open page about it, and `Email/query` can find emails by their metadata.
 
-The page reads `config.json` before you sign in, so anyone who can load the page can read it:
-it never holds secrets. A plugin that needs a secret, such as an API key, keeps it in its file
-in the account, which only you can read once signed in.
+`config.json` is a plain file served with the page, so anyone who can load the page can read
+it: it never holds secrets. A plugin that needs a secret, such as an API key, keeps it in its
+file in the account, which only the account can read.
 
 Removing a plugin leaves its data in the account, where adding the plugin back finds it
 again. Metadata is deleted with its email or folder.
@@ -63,7 +63,20 @@ message naming the key.
 
 ## Deploying
 
-modestmail is static files: serve the `web/` directory and put a `config.json` in it.
+modestmail is static files: serve the `web/` directory with a `config.json` in it. modestmail
+doesn't sign anyone in. It finds the server's JMAP session at `/.well-known/jmap` on the page's
+own origin and sends its requests there with the site's cookies, so it needs a proxy in front:
+
+- The proxy serves the page and Stalwart on one hostname. It passes `/.well-known/jmap` and
+  `/jmap/` to Stalwart and serves everything else from `web/`.
+- The proxy signs people in before they reach the page, and adds the mail account's
+  credentials to every request it passes to Stalwart, for example `Authorization: Basic` with
+  an app password.
+- The proxy leaves Stalwart's `WWW-Authenticate` headers out of its answers. Otherwise, when
+  the credentials it adds are wrong, the browser asks the person for a password, which can't
+  help.
+- Stalwart's public URL is the page's origin, so the URLs in its JMAP session lead back
+  through the proxy.
 
 ## Development
 
@@ -83,7 +96,9 @@ python3 dev/serve.py
   then `up`, and `seed` imports the seed mail even if the account already has mail.
 - `dev/serve.py` serves `web/` at `http://127.0.0.1:8000`, with `dev/config.json` as
   `/config.json`, and passes every other request to Stalwart (but not WebSockets), so the page
-  and the server share one origin. `--config` serves another config file.
+  and the server share one origin. Like the proxy in a deployment, it adds the dev account's
+  credentials to each of those requests and leaves `WWW-Authenticate` out of Stalwart's
+  answers. `--config` serves another config file.
 
 Use `http://127.0.0.1:8000`, not `localhost`: it's the address Stalwart gives as its own.
 
