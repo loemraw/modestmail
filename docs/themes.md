@@ -64,7 +64,7 @@ dark setting.
 |---|---|
 | `--page` | What everything sits on. |
 | `--text` | Words, and the lines that matter. |
-| `--muted` | Words that support other words: the account's name in the header, a row's count, date and preview, the empty Inbox's message and the limit note, switched-off buttons and inputs. |
+| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, switched-off buttons and inputs. |
 | `--line` | Lines that separate. |
 | `--surface` | Something under the pointer, or switched off. |
 | `--link`, `--link-hover` | Links. |
