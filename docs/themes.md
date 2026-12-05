@@ -45,7 +45,7 @@ dark setting.
 | `--leading` | Line height. |
 | `--text-small` | The account's name in the header, a row's count, date and preview, and an email's address, date and recipients in the reader. |
 | `--text-body` | Body text. |
-| `--text-h3`, `--text-h2`, `--text-h1` | Heading sizes: the header's title and the list's title use `--text-h3`, the open thread's subject `--text-h2`, the screens before the app `--text-h1`. `--text-h2` and `--text-h1` come down a step below 40rem. |
+| `--text-h3`, `--text-h2`, `--text-h1` | Heading sizes: the header's title, the list's title and the composer's title use `--text-h3`, the open thread's subject `--text-h2`, the screens before the app `--text-h1`. `--text-h2` and `--text-h1` come down a step below 40rem. |
 
 ### Space and size
 
@@ -68,7 +68,7 @@ dark setting.
 | `--line` | Lines that separate. |
 | `--surface` | Something under the pointer, the open thread's row, or something switched off. |
 | `--link`, `--link-hover` | Links; `--link` also in plain-text emails. |
-| `--problem` | Something isn't working: an input marked `aria-invalid`. |
+| `--problem` | Something isn't working: an input marked `aria-invalid`, and the composer's problem. |
 | `--added`, `--mark` | Added text and search matches; defined for themes, unused by default. |
 
 ### Lines
@@ -76,7 +76,7 @@ dark setting.
 | Variable | For |
 |---|---|
 | `--rule` | 1px in `--line`: between the panes, between rows and between the emails of a thread. |
-| `--rule-strong` | 2px in `--text`: around buttons, inputs and notices. |
+| `--rule-strong` | 2px in `--text`: around buttons, inputs, notices and the composer. |
 
 Corners are square and nothing casts a shadow.
 
@@ -89,6 +89,7 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 <div class="mm-app is-reading">
   <header class="mm-header">
     <h1 class="mm-title">modestmail</h1>
+    <button type="button" class="mm-compose">New message</button>
     <p class="mm-account">alice@example.test</p>
   </header>
   <div class="mm-main">
@@ -140,6 +141,8 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
   a thread is open in the reader.
 - `.mm-header`: the bar at the top.
 - `.mm-title`: the app's name, in the header.
+- `.mm-compose`: the button in the header that opens the composer. It is there only when the
+  mail server offers sending.
 - `.mm-account`: the name of the account the page is connected to, in the header.
 - `.mm-main`: holds the two panes.
 - `.mm-list-pane`: the pane on the left.
@@ -195,6 +198,41 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-screen`: the screens shown before the app, such as one saying the page can't start: a
   heading, a paragraph and a button.
 
+### The composer
+
+The composer is a modal `<dialog>` for writing an email, added at the end of the `<body>`,
+outside `.mm-app`, the first time it opens:
+
+```
+<dialog class="mm-composer" aria-label="New message">
+  <form class="mm-composer-form">
+    <h2 class="mm-composer-title">New message</h2>
+    <label class="mm-composer-field"><span>To</span><input name="to" type="text" autocomplete="off"></label>
+    <label class="mm-composer-field"><span>Cc</span><input name="cc" type="text" autocomplete="off"></label>
+    <label class="mm-composer-field"><span>Subject</span><input name="subject" type="text"></label>
+    <label class="mm-composer-field mm-composer-message"><span>Message</span><textarea name="body"></textarea></label>
+    <p class="mm-composer-problem" role="alert">Check these addresses: bob@</p>
+    <div class="mm-composer-actions">
+      <button type="submit" class="mm-send">Send</button>
+      <button type="button" class="mm-discard">Discard</button>
+    </div>
+  </form>
+</dialog>
+```
+
+- `.mm-composer`: the dialog; its `::backdrop` covers the app behind it.
+- `.mm-composer-form`: the form that holds everything else.
+- `.mm-composer-title`: the dialog's heading.
+- `.mm-composer-field`: a label with its text in a `<span>`, then the input it names.
+- `.mm-composer-message`: the field for the email's text, a `<textarea>`.
+- `.mm-composer-problem`: what stops the email from being sent, such as an address that isn't
+  valid or an error from the mail server. It is there only while there is a problem.
+- `.mm-composer-actions`: the row of buttons.
+- `.mm-send`: sends the email. It is marked `aria-disabled="true"` and says "Sending…" while the
+  email is being sent, when the fields are `readonly`.
+- `.mm-discard`: closes the composer without sending, asking first if anything is written. It is
+  marked `aria-disabled="true"` while the email is being sent.
+
 ### Layout
 
 `core/core.css` puts the list pane (between 18rem and 26rem) and the reader (the rest) side by
@@ -204,6 +242,14 @@ the list, `.mm-row`, is a grid: the sender and, right after it, the count on the
 the date at the end of that line, then the subject, then the preview, the sender, subject and
 preview each cut short with an ellipsis. Each email's frame is as wide as the reader and as tall
 as the email.
+
+In the header, the title takes the room left over; the button and the account's name sit after
+it, the button keeping its width.
+
+The composer is 40rem wide, or the window's width less 2rem if that is smaller, and at most the
+window's height less 2rem. Its fields are one above the other, each its label above its input,
+and its buttons are in a row. The message is at least 12rem tall and can be made taller. At 48rem
+and narrower the composer fills the screen.
 
 The notices sit over the panes, in their top right corner, under the header. They stack one
 above the other, each 24rem wide or the window's width less 2rem, whichever is narrower, with its

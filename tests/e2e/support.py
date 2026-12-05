@@ -1,5 +1,5 @@
-"""What the end-to-end tests share: the browser, the page's address, the seeded mail, the reader's
-frames and screenshots of failures."""
+"""What the end-to-end tests share: the browser, the page's address, the test account's mail,
+the reader's frames and screenshots of failures."""
 
 import collections
 import email
@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+import time
 import unittest
 
 from playwright.sync_api import expect, sync_playwright
@@ -21,6 +22,7 @@ APP_URL = stalwart.PUBLIC_URL + "/"
 USER = stalwart.USER
 JMAP_API = "**/jmap/"
 FRAMES = ".mm-reader iframe.mm-email-body"
+JMAP_SUBMISSION = "urn:ietf:params:jmap:submission"
 OUTPUT = "/output"
 TIMEOUT = 10_000
 
@@ -185,6 +187,82 @@ def page_colour(page, variable):
         }""",
         variable,
     )
+
+
+def mail_client():
+    """A JMAP client for the test account that talks to the test Stalwart directly."""
+    return stalwart.JmapClient(
+        os.environ["MODESTMAIL_STALWART"],
+        stalwart.USER,
+        stalwart.PASSWORD,
+        [stalwart.JMAP_CORE, stalwart.JMAP_MAIL, JMAP_SUBMISSION],
+    )
+
+
+def mailbox_ids():
+    """The test account's mailbox ids by role, such as "inbox" and "sent", and by name."""
+    return stalwart.mailbox_ids_by_role_and_name(mail_client())
+
+
+def user_identity():
+    """The test account's identity for its own address."""
+    client = mail_client()
+    identities = client.call("Identity/get", {"accountId": client.account_id, "ids": None})["list"]
+    return next(identity for identity in identities if identity["email"] == USER)
+
+
+def update_identity(identity_id, changes):
+    client = mail_client()
+    client.call("Identity/set", {"accountId": client.account_id, "update": {identity_id: changes}})
+
+
+def emails_with_subject(subject):
+    """The test account's emails whose subject is exactly subject, with their mailboxes, keywords,
+    addresses, raw To header and text."""
+    client = mail_client()
+    ids = client.call("Email/query", {"accountId": client.account_id, "filter": {"subject": subject}})["ids"]
+    if not ids:
+        return []
+    emails = client.call(
+        "Email/get",
+        {
+            "accountId": client.account_id,
+            "ids": ids,
+            "properties": [
+                "subject", "from", "to", "cc", "replyTo", "header:To", "mailboxIds", "keywords", "textBody", "bodyValues",
+            ],
+            "fetchTextBodyValues": True,
+        },
+    )["list"]
+    return [message for message in emails if message["subject"] == subject]
+
+
+def wait_until_sent_and_delivered(subject, timeout=15):
+    """Waits until an email with subject is in Sent and its delivered copy in the Inbox.
+
+    Returns the two copies, Sent's first, as JMAP Email objects.
+    """
+    ids = mailbox_ids()
+    deadline = time.monotonic() + timeout
+    while True:
+        emails = emails_with_subject(subject)
+        sent = [message for message in emails if ids["sent"] in message["mailboxIds"]]
+        delivered = [message for message in emails if ids["inbox"] in message["mailboxIds"]]
+        if sent and delivered:
+            return sent[0], delivered[0]
+        if time.monotonic() > deadline:
+            raise AssertionError(
+                f"After {timeout} seconds, {subject!r} had {len(sent)} copies in Sent and {len(delivered)} in the Inbox."
+            )
+        time.sleep(0.25)
+
+
+def destroy_emails_with_subject(subject):
+    """Destroys every email of the test account with subject, so the other tests find only the seed."""
+    ids = [message["id"] for message in emails_with_subject(subject)]
+    if ids:
+        client = mail_client()
+        client.call("Email/set", {"accountId": client.account_id, "destroy": ids})
 
 
 def loaded_stylesheets(page):

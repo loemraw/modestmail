@@ -21,7 +21,7 @@ test("fetchSession fetches the session URL with no options and returns the usern
   };
   const result = await fetchSession({ fetch, sessionUrl });
   assert.deepEqual(calls, [[sessionUrl]]);
-  assert.deepEqual(result, { username: "alice@example.test", accountId: "a1", apiUrl: "https://mail.example.test/jmap/", maxObjectsInGet: 500, raw: session });
+  assert.deepEqual(result, { username: "alice@example.test", accountId: "a1", apiUrl: "https://mail.example.test/jmap/", maxObjectsInGet: 500, canSend: false, raw: session });
 });
 
 test("fetchSession throws RequestRefused on 401 and on 403", async () => {
@@ -96,6 +96,18 @@ test("fetchSession uses 500 when the server sends no maxObjectsInGet or an inval
   }
 });
 
+test("fetchSession says the server can send when its capabilities include submission", async () => {
+  const body = JSON.stringify({ ...session, capabilities: { "urn:ietf:params:jmap:core": {}, "urn:ietf:params:jmap:submission": {} } });
+  assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).canSend, true);
+});
+
+test("fetchSession says the server can't send when its capabilities leave out submission", async () => {
+  for (const capabilities of [undefined, {}, { "urn:ietf:params:jmap:core": {}, "urn:ietf:params:jmap:mail": {} }]) {
+    const body = JSON.stringify({ ...session, capabilities });
+    assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).canSend, false, JSON.stringify(capabilities));
+  }
+});
+
 const apiUrl = "https://mail.example.test/jmap/";
 
 function recordingFetch(body, status = 200) {
@@ -123,6 +135,17 @@ test("the requester posts the calls to the API URL with the capabilities and the
   });
 });
 
+test("the requester adds the capabilities a request asks for to the core and mail ones, each once", async () => {
+  const { fetch, calls } = recordingFetch(methodResponses(["Identity/get", { list: [] }, "i"]));
+  const using = ["urn:ietf:params:jmap:submission", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission"];
+  await createRequester({ fetch, apiUrl, accountId: "a1" })([["Identity/get", { ids: null }, "i"]], { using });
+  assert.deepEqual(JSON.parse(calls[0][1].body).using, [
+    "urn:ietf:params:jmap:core",
+    "urn:ietf:params:jmap:mail",
+    "urn:ietf:params:jmap:submission",
+  ]);
+});
+
 test("the requester keeps an account id the call names", async () => {
   const { fetch, calls } = recordingFetch(methodResponses(["Mailbox/get", {}, "m"]));
   await createRequester({ fetch, apiUrl, accountId: "a1" })([["Mailbox/get", { accountId: "a2" }, "m"]]);
@@ -140,6 +163,28 @@ test("the requester returns each response's arguments by call id", async () => {
   const { fetch } = recordingFetch(methodResponses(["Mailbox/query", { ids: ["i1"] }, "inbox"], ["Mailbox/get", { list: [] }, "boxes"]));
   const result = await createRequester({ fetch, apiUrl, accountId: "a1" })([]);
   assert.deepEqual(result, { inbox: { ids: ["i1"] }, boxes: { list: [] } });
+});
+
+test("the requester keeps the first response for a call id, such as a submission's before its implicit Email/set", async () => {
+  const { fetch } = recordingFetch(
+    methodResponses(
+      ["EmailSubmission/set", { created: { send: { id: "es1" } } }, "send"],
+      ["Email/set", { updated: { e1: null } }, "send"],
+    ),
+  );
+  const result = await createRequester({ fetch, apiUrl, accountId: "a1" })([]);
+  assert.deepEqual(result, { send: { created: { send: { id: "es1" } } } });
+});
+
+test("the requester leaves out an error that repeats an earlier response's call id, without throwing", async () => {
+  const { fetch } = recordingFetch(
+    methodResponses(
+      ["EmailSubmission/set", { created: { send: { id: "es1" } } }, "send"],
+      ["error", { type: "serverFail", description: "Couldn't move the email." }, "send"],
+    ),
+  );
+  const result = await createRequester({ fetch, apiUrl, accountId: "a1" })([]);
+  assert.deepEqual(result, { send: { created: { send: { id: "es1" } } } });
 });
 
 test("the requester throws a MethodError with the error's type and description", async () => {
