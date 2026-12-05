@@ -107,3 +107,14 @@ Use `http://127.0.0.1:8000`, not `localhost`: it's the address Stalwart gives as
 ```sh
 node --test "tests/unit/*.test.mjs"
 ```
+
+The end-to-end tests run the page in Chromium against a real Stalwart with the seeded mail,
+through `dev/serve.py`. They need Docker, which runs both:
+
+```sh
+python3 tests/e2e/run.py
+```
+
+Each run starts a Stalwart of its own and removes it afterwards; `--keep` leaves it running on
+`127.0.0.1:28081`. Other arguments go to `unittest`, such as `test_starting` to run one file. A
+failing test leaves a screenshot in `tests/e2e/output/`.
