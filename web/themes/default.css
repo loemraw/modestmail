@@ -393,8 +393,8 @@
     margin: var(--space-3);
   }
 
-  /* The reader: the link back to the list on a narrow screen, then the thread's subject, then
-     each email, oldest first, under a rule; or a note in the thread's place. */
+  /* The reader: the link back to the list on a narrow screen, then the thread's subject and its
+     actions, then each email, oldest first, under a rule; or a note in the thread's place. */
   .mm-back {
     display: inline-block;
     margin-top: var(--space-3);
@@ -407,6 +407,12 @@
   .mm-thread-subject {
     margin: 0;
     font-size: var(--text-h2);
+  }
+
+  /* The thread's actions: a row of buttons under its subject. */
+  .mm-thread-actions {
+    gap: var(--space-2);
+    margin-top: var(--space-2);
   }
 
   .mm-email {

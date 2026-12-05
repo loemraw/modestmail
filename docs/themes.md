@@ -113,6 +113,9 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
       <article class="mm-thread">
         <header class="mm-thread-header">
           <h2 class="mm-thread-subject">Offsite agenda</h2>
+          <div class="mm-thread-actions">
+            <button type="button" class="mm-mark-unread">Mark unread</button>
+          </div>
         </header>
         <section class="mm-email" data-email-id="e1">
           <header class="mm-email-header">
@@ -177,8 +180,12 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-reader-note`: the note in the reader while a thread loads, or when it can't be shown,
   such as one that no longer exists.
 - `.mm-thread`: the open thread: its header, then each of its emails, oldest first.
-- `.mm-thread-header`: the top of the thread, holding its subject.
+- `.mm-thread-header`: the top of the thread, holding its subject and its actions.
 - `.mm-thread-subject`: the subject of the thread's first email.
+- `.mm-thread-actions`: the thread's actions, after its subject. Only a thread with emails has
+  them.
+- `.mm-mark-unread`: the button that marks the thread unread and goes back to the list. It is
+  marked `aria-disabled="true"` while it works.
 - `.mm-email`: one email of the thread. It carries `data-email-id`.
 - `.mm-email-header`: who sent the email, when, and to whom.
 - `.mm-email-from`: the sender, as the two parts below.
@@ -252,8 +259,8 @@ side, each scrolling on its own, and hides `.mm-back`. At 48rem and narrower, th
 thread fills the screen: opening a thread hides the list, and `.mm-back` returns to it. A row of
 the list, `.mm-row`, is a grid: the sender and, right after it, the count on the first line, with
 the date at the end of that line, then the subject, then the preview, the sender, subject and
-preview each cut short with an ellipsis. Each email's frame is as wide as the reader and as tall
-as the email. The email's attachments sit in a row under its frame and wrap onto more lines; a name
+preview each cut short with an ellipsis. The thread's actions sit in a row that wraps when they
+don't fit. Each email's frame is as wide as the reader and as tall as the email. The email's attachments sit in a row under its frame and wrap onto more lines; a name
 too long for the reader wraps, anywhere if it has to, and the size beside it stays on one line.
 
 In the header, the title takes the room left over; the button and the account's name sit after

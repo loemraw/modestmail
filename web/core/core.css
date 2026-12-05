@@ -103,6 +103,11 @@
 
   /* ---------- The reader ---------- */
 
+  .mm-thread-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
   .mm-email-body {
     display: block;
     width: 100%;

@@ -8,12 +8,26 @@ import { showEmail } from "./email-frame.js";
 import { createRequester, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
 import { createNotices } from "./notices.js";
 import { pluginProblem, startPlugins } from "./plugins.js";
-import { bodyParts, fetchThread, formatAddressList, formatEmailDate, formatSize, threadHash, threadIdFromHash } from "./thread.js";
+import {
+  bodyParts,
+  emailToMarkUnread,
+  fetchThread,
+  formatAddressList,
+  formatEmailDate,
+  formatSize,
+  setSeen,
+  threadHash,
+  threadIdFromHash,
+  unreadEmailIds,
+} from "./thread.js";
 import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE } from "./threads.js";
 
 const root = document.getElementById("app");
 
+let notices = null;
+let inboxId = null;
 let openThreadId = null;
+let openThreadMarkedRead = null;
 let readerTurn = 0;
 
 function showScreen({ title, message, label, action }) {
@@ -85,6 +99,10 @@ function showFrame(session, request) {
 
 function listPane() {
   return root.querySelector(".mm-list-pane");
+}
+
+function listItem(threadId) {
+  return root.querySelector(`.mm-item[data-thread-id="${CSS.escape(threadId)}"]`);
 }
 
 function buildRow(row) {
@@ -162,6 +180,7 @@ function showList(inbox, page, limit) {
 async function showInbox(request, maxObjectsInGet, attachmentUrl) {
   try {
     const mailboxId = await findInbox(request);
+    inboxId = mailboxId;
     const limit = Math.min(PAGE_SIZE, maxObjectsInGet);
     const page = await fetchThreadPage(request, { mailboxId, limit });
     showList({ request, mailboxId, maxObjectsInGet }, page, limit);
@@ -273,7 +292,43 @@ function buildEmailOrProblem(email, attachmentUrl) {
   }
 }
 
-function buildThread(thread, attachmentUrl) {
+async function markUnread(request, thread, button) {
+  if (button.getAttribute("aria-disabled") === "true") {
+    return;
+  }
+  button.setAttribute("aria-disabled", "true");
+  const turn = readerTurn;
+  // Sent sooner, it could reach the server before the Email/set marking the thread read.
+  await openThreadMarkedRead;
+  try {
+    await setSeen(request, [emailToMarkUnread(thread, inboxId)], false);
+  } catch (error) {
+    if (error instanceof RequestRefused) {
+      showConnectionProblem(error);
+      return;
+    }
+    notices.show(`Couldn't mark this thread unread: ${error.message}`);
+    button.removeAttribute("aria-disabled");
+    return;
+  }
+  const item = listItem(thread.id);
+  item?.classList.add("is-unread");
+  if (!isCurrent(turn)) {
+    return;
+  }
+  if (item) {
+    // A narrow screen hides the list until the thread has closed, and a hidden link can't take focus.
+    window.addEventListener("hashchange", () => item.querySelector(".mm-row").focus(), { once: true });
+  }
+  location.hash = "";
+}
+
+function buildThread(request, thread, attachmentUrl) {
+  const markUnreadButton = h(
+    "button",
+    { type: "button", class: "mm-mark-unread", onClick: () => markUnread(request, thread, markUnreadButton) },
+    "Mark unread",
+  );
   return h(
     "article",
     { class: "mm-thread" },
@@ -281,9 +336,32 @@ function buildThread(thread, attachmentUrl) {
       "header",
       { class: "mm-thread-header" },
       h("h2", { class: "mm-thread-subject" }, thread.emails[0]?.subject || "(no subject)"),
+      thread.emails.length > 0 && h("div", { class: "mm-thread-actions" }, markUnreadButton),
     ),
     thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl)),
   );
+}
+
+async function markRead(request, thread) {
+  const ids = unreadEmailIds(thread);
+  if (ids.length === 0) {
+    return;
+  }
+  const item = listItem(thread.id);
+  const wasUnread = item?.classList.contains("is-unread");
+  item?.classList.remove("is-unread");
+  try {
+    await setSeen(request, ids, true);
+  } catch (error) {
+    if (error instanceof RequestRefused) {
+      showConnectionProblem(error);
+      return;
+    }
+    if (wasUnread && item.isConnected) {
+      item.classList.add("is-unread");
+    }
+    notices.show(`Couldn't mark this thread read: ${error.message}`);
+  }
 }
 
 // Whether what was fetched on a turn may still be shown: no other thread has been opened or
@@ -307,7 +385,8 @@ async function openThread(request, threadId, attachmentUrl) {
       showReaderNote("This thread no longer exists.");
       return;
     }
-    showInReader(buildThread(thread, attachmentUrl));
+    showInReader(buildThread(request, thread, attachmentUrl));
+    openThreadMarkedRead = markRead(request, thread);
   } catch (error) {
     if (!isCurrent(turn)) {
       return;
@@ -383,7 +462,7 @@ async function boot() {
           { accountId: session.accountId, blobId: part.blobId, name: nameInDownloadUrl(part), type: "application/octet-stream" },
           sessionUrl,
         );
-  const notices = showFrame(session, request);
+  notices = showFrame(session, request);
   await startPlugins(config.plugins, {
     importModule: (url) => import(url),
     createApi: () => ({ account: { username: session.username } }),
