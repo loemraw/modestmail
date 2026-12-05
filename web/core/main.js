@@ -1,6 +1,7 @@
 // The boot sequence: config, then themes, then the JMAP session, then the app's frame, the plugins
 // and the Inbox, then the thread the address names. When the page can't start, a screen says why.
 
+import { composeInitial } from "./compose.js";
 import { openComposer } from "./composer.js";
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
@@ -8,6 +9,7 @@ import { showEmail } from "./email-frame.js";
 import { imageDataUrl, listedParts } from "./inline-images.js";
 import { createRequester, fetchBlob, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
 import { createNotices } from "./notices.js";
+import { htmlToText } from "./plain-text.js";
 import { pluginProblem, startPlugins } from "./plugins.js";
 import { bodyParts, fetchThread, formatAddressList, formatEmailDate, formatSize, threadHash, threadIdFromHash } from "./thread.js";
 import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE } from "./threads.js";
@@ -160,7 +162,7 @@ function showList(inbox, page, limit) {
   updateListEnd(inbox, page, limit, button);
 }
 
-async function showInbox(request, maxObjectsInGet, attachmentUrl, canDownload) {
+async function showInbox(request, maxObjectsInGet, attachmentUrl, canDownload, openComposerFor) {
   try {
     const mailboxId = await findInbox(request);
     const limit = Math.min(PAGE_SIZE, maxObjectsInGet);
@@ -170,7 +172,7 @@ async function showInbox(request, maxObjectsInGet, attachmentUrl, canDownload) {
     showConnectionProblem(error);
     return;
   }
-  const followHash = () => showThreadFromHash(request, attachmentUrl, canDownload);
+  const followHash = () => showThreadFromHash(request, attachmentUrl, canDownload, openComposerFor);
   window.addEventListener("hashchange", followHash);
   followHash();
 }
@@ -249,7 +251,25 @@ function showOwnImages(shown, { bodyImages, cidImages }, attachmentUrl) {
   }
 }
 
-function buildEmail(email, attachmentUrl, canDownload) {
+function plainTextOf(email) {
+  return bodyParts(email)
+    .map((part) => (part.kind === "html" ? htmlToText(part.value) : part.value))
+    .join("\n\n");
+}
+
+function buildEmailActions(email, openComposerFor) {
+  const action = (className, kind, label) =>
+    h("button", { type: "button", class: className, onClick: () => openComposerFor(kind, email) }, label);
+  return h(
+    "div",
+    { class: "mm-email-actions" },
+    action("mm-reply", "reply", "Reply"),
+    action("mm-reply-all", "replyAll", "Reply all"),
+    action("mm-forward", "forward", "Forward"),
+  );
+}
+
+function buildEmail(email, attachmentUrl, canDownload, openComposerFor) {
   const shown = showEmail(email, { canDownload });
   const listed = listedParts(email, shown.images);
   showOwnImages(shown, shown.images, attachmentUrl);
@@ -285,6 +305,7 @@ function buildEmail(email, attachmentUrl, canDownload) {
       email.to?.length > 0 && h("p", { class: "mm-email-to" }, `To: ${formatAddressList(email.to)}`),
       email.cc?.length > 0 && h("p", { class: "mm-email-cc" }, `Cc: ${formatAddressList(email.cc)}`),
     ),
+    openComposerFor && buildEmailActions(email, openComposerFor),
     truncated && h("p", { class: "mm-email-truncated" }, "This email is too long to show in full."),
     loadImagesButton,
     shown.element,
@@ -297,9 +318,9 @@ function buildEmail(email, attachmentUrl, canDownload) {
   );
 }
 
-function buildEmailOrProblem(email, attachmentUrl, canDownload) {
+function buildEmailOrProblem(email, attachmentUrl, canDownload, openComposerFor) {
   try {
-    return buildEmail(email, attachmentUrl, canDownload);
+    return buildEmail(email, attachmentUrl, canDownload, openComposerFor);
   } catch (error) {
     return h(
       "section",
@@ -309,7 +330,7 @@ function buildEmailOrProblem(email, attachmentUrl, canDownload) {
   }
 }
 
-function buildThread(thread, attachmentUrl, canDownload) {
+function buildThread(thread, attachmentUrl, canDownload, openComposerFor) {
   return h(
     "article",
     { class: "mm-thread" },
@@ -318,7 +339,7 @@ function buildThread(thread, attachmentUrl, canDownload) {
       { class: "mm-thread-header" },
       h("h2", { class: "mm-thread-subject" }, thread.emails[0]?.subject || "(no subject)"),
     ),
-    thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl, canDownload)),
+    thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl, canDownload, openComposerFor)),
   );
 }
 
@@ -328,7 +349,7 @@ function isCurrent(turn) {
   return turn === readerTurn && reader() !== null;
 }
 
-async function openThread(request, threadId, attachmentUrl, canDownload) {
+async function openThread(request, threadId, attachmentUrl, canDownload, openComposerFor) {
   const turn = ++readerTurn;
   openThreadId = threadId;
   root.querySelector(".mm-app").classList.add("is-reading");
@@ -343,7 +364,7 @@ async function openThread(request, threadId, attachmentUrl, canDownload) {
       showReaderNote("This thread no longer exists.");
       return;
     }
-    showInReader(buildThread(thread, attachmentUrl, canDownload));
+    showInReader(buildThread(thread, attachmentUrl, canDownload, openComposerFor));
   } catch (error) {
     if (!isCurrent(turn)) {
       return;
@@ -364,7 +385,7 @@ function closeThread() {
   reader().replaceChildren();
 }
 
-function showThreadFromHash(request, attachmentUrl, canDownload) {
+function showThreadFromHash(request, attachmentUrl, canDownload, openComposerFor) {
   // A screen saying the page can't go on may have taken the app's place.
   if (!reader()) {
     return;
@@ -373,7 +394,7 @@ function showThreadFromHash(request, attachmentUrl, canDownload) {
   if (threadId === null) {
     closeThread();
   } else {
-    openThread(request, threadId, attachmentUrl, canDownload);
+    openThread(request, threadId, attachmentUrl, canDownload, openComposerFor);
   }
 }
 
@@ -419,6 +440,14 @@ async function boot() {
           { accountId: session.accountId, blobId: part.blobId, name: nameInDownloadUrl(part), type: "application/octet-stream" },
           sessionUrl,
         );
+  const openComposerFor = session.canSend
+    ? (kind, email) => {
+        const text = plainTextOf(email);
+        const dateText = formatEmailDate(email.receivedAt);
+        const initial = composeInitial(kind, email, { ownAddress: session.username, text, dateText });
+        openComposer({ request, username: session.username, initial });
+      }
+    : null;
   const notices = showFrame(session, request);
   await startPlugins(config.plugins, {
     importModule: (url) => import(url),
@@ -428,7 +457,7 @@ async function boot() {
     },
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
-  await showInbox(request, session.maxObjectsInGet, attachmentUrl, session.downloadUrl !== "");
+  await showInbox(request, session.maxObjectsInGet, attachmentUrl, session.downloadUrl !== "", openComposerFor);
 }
 
 boot();

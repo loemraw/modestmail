@@ -121,6 +121,11 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
             <p class="mm-email-to">To: Alice <alice@example.test>, Casey Test <casey@example.test></p>
             <p class="mm-email-cc">Cc: Riley Placeholder <riley@example.test></p>
           </header>
+          <div class="mm-email-actions">
+            <button type="button" class="mm-reply">Reply</button>
+            <button type="button" class="mm-reply-all">Reply all</button>
+            <button type="button" class="mm-forward">Forward</button>
+          </div>
           <p class="mm-email-truncated">This email is too long to show in full.</p>
           <button type="button" class="mm-load-images">Load remote content</button>
           <iframe class="mm-email-body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" title="Email from Jordan Example"></iframe>
@@ -187,6 +192,13 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-email-date`: when the email arrived, a `<time>` whose `datetime` is the full date.
 - `.mm-email-to`: the email's recipients, after "To:"; only an email with To recipients has it.
 - `.mm-email-cc`: the email's copied recipients, after "Cc:"; only an email with a Cc has it.
+- `.mm-email-actions`: the row of buttons after the email's header, which open the composer filled
+  in for the email. Every email has it when the mail server offers sending; an email that can't be
+  shown doesn't.
+- `.mm-reply`: replies to the email's sender, in `.mm-email-actions`.
+- `.mm-reply-all`: replies to the email's sender and all its recipients, in `.mm-email-actions`.
+- `.mm-forward`: forwards the email with the images and other media in its body and its
+  attachments, in `.mm-email-actions`.
 - `.mm-email-truncated`: the note that the email is too long to show in full; only an email
   cut short has it.
 - `.mm-load-images`: the Load remote content button, which shows the email again with its images
@@ -215,16 +227,23 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 ### The composer
 
 The composer is a modal `<dialog>` for writing an email, added at the end of the `<body>`,
-outside `.mm-app`, the first time it opens:
+outside `.mm-app`, the first time it opens. Its heading and its `aria-label` name what it is
+writing: "New message", "Reply", "Reply all" or "Forward".
 
 ```
-<dialog class="mm-composer" aria-label="New message">
+<dialog class="mm-composer" aria-label="Forward">
   <form class="mm-composer-form">
-    <h2 class="mm-composer-title">New message</h2>
+    <h2 class="mm-composer-title">Forward</h2>
     <label class="mm-composer-field"><span>To</span><input name="to" type="text" autocomplete="off"></label>
     <label class="mm-composer-field"><span>Cc</span><input name="cc" type="text" autocomplete="off"></label>
     <label class="mm-composer-field"><span>Subject</span><input name="subject" type="text"></label>
     <label class="mm-composer-field mm-composer-message"><span>Message</span><textarea name="body"></textarea></label>
+    <ul class="mm-composer-attachments" aria-label="Attachments">
+      <li class="mm-composer-attachment">
+        <span class="mm-composer-attachment-name">notes.txt</span>
+        <button type="button" class="mm-composer-attachment-remove" aria-label="Remove notes.txt">Remove</button>
+      </li>
+    </ul>
     <p class="mm-composer-problem" role="alert">Check these addresses: bob@</p>
     <div class="mm-composer-actions">
       <button type="submit" class="mm-send">Send</button>
@@ -236,9 +255,15 @@ outside `.mm-app`, the first time it opens:
 
 - `.mm-composer`: the dialog; its `::backdrop` covers the app behind it.
 - `.mm-composer-form`: the form that holds everything else.
-- `.mm-composer-title`: the dialog's heading.
+- `.mm-composer-title`: the dialog's heading, which names what the composer is writing.
 - `.mm-composer-field`: a label with its text in a `<span>`, then the input it names.
 - `.mm-composer-message`: the field for the email's text, a `<textarea>`.
+- `.mm-composer-attachments`: the list of files the email carries, such as a forwarded email's
+  images and attachments. It is there only while there are some.
+- `.mm-composer-attachment`: one file in the list: its name, then its Remove button.
+- `.mm-composer-attachment-name`: the file's name, or "Attachment" when it has none.
+- `.mm-composer-attachment-remove`: takes the file off the email. It is marked
+  `aria-disabled="true"` while the email is being sent.
 - `.mm-composer-problem`: what stops the email from being sent, such as an address that isn't
   valid or an error from the mail server. It is there only while there is a problem.
 - `.mm-composer-actions`: the row of buttons.
@@ -254,17 +279,19 @@ side, each scrolling on its own, and hides `.mm-back`. At 48rem and narrower, th
 thread fills the screen: opening a thread hides the list, and `.mm-back` returns to it. A row of
 the list, `.mm-row`, is a grid: the sender and, right after it, the count on the first line, with
 the date at the end of that line, then the subject, then the preview, the sender, subject and
-preview each cut short with an ellipsis. Each email's frame is as wide as the reader and as tall
-as the email. The email's attachments sit in a row under its frame and wrap onto more lines; a name
-too long for the reader wraps, anywhere if it has to, and the size beside it stays on one line.
+preview each cut short with an ellipsis. An email's buttons sit in a row, which wraps when the
+reader is too narrow for it. Each email's frame is as wide as the reader and as tall as the email.
+The email's attachments sit in a row under its frame and wrap onto more lines; a name too long for
+the reader wraps, anywhere if it has to, and the size beside it stays on one line.
 
 In the header, the title takes the room left over; the button and the account's name sit after
 it, the button keeping its width.
 
 The composer is 40rem wide, or the window's width less 2rem if that is smaller, and at most the
 window's height less 2rem. Its fields are one above the other, each its label above its input,
-and its buttons are in a row. The message is at least 12rem tall and can be made taller. At 48rem
-and narrower the composer fills the screen.
+and its buttons are in a row. The message is at least 12rem tall and can be made taller. Each
+attached file is a row: its name takes the room its Remove button leaves. At 48rem and narrower
+the composer fills the screen.
 
 The notices sit over the panes, in their top right corner, under the header. They stack one
 above the other, each 24rem wide or the window's width less 2rem, whichever is narrower, with its

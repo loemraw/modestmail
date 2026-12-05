@@ -1,11 +1,20 @@
 // The composer: a dialog for writing a plain-text email and sending it.
 
-import { buildEmailCall, buildSubmissionCall, createdId, fetchSendingSetup, NotCreated, parseAddresses } from "./compose.js";
+import {
+  buildEmailCall,
+  buildKeywordCall,
+  buildSubmissionCall,
+  createdId,
+  fetchSendingSetup,
+  NotCreated,
+  parseAddresses,
+} from "./compose.js";
 import { h } from "./dom.js";
 import { MethodError, RequestRefused, SUBMISSION_CAPABILITY } from "./jmap.js";
 
 const DISCARD_QUESTION = "Discard this message?";
 const REFUSED = "The mail server refused the request. Reload the page and sign in again.";
+const NEW_MESSAGE = "New message";
 
 let composer = null;
 
@@ -16,10 +25,24 @@ let composer = null;
  * message, it asks first, and keeps that message if the answer is no. With no values, the
  * composer is shown as it is. While a message is being sent, the composer is only shown.
  *
+ * Besides the fields, `initial` holds what is kept with the message until it is sent or
+ * discarded: the composer's title, the attachments carried over from another email, the
+ * Message-IDs the message replies to, and the keyword its original gets once it is sent.
+ *
  * @param {Object} options
  * @param {(methodCalls: Array, options?: {using?: string[]}) => Promise<Object>} options.request
  * @param {string} options.username The session's username, which chooses the identity to send from.
- * @param {{to?: string, cc?: string, subject?: string, body?: string}} [options.initial]
+ * @param {Object} [options.initial]
+ * @param {string} [options.initial.to]
+ * @param {string} [options.initial.cc]
+ * @param {string} [options.initial.subject]
+ * @param {string} [options.initial.body]
+ * @param {string} [options.initial.title] The heading and the dialog's label; "New message" by default.
+ * @param {Array<{blobId: string, type: string, name: string | null, charset?: string}>} [options.initial.attachments]
+ * @param {string[]} [options.initial.inReplyTo]
+ * @param {string[]} [options.initial.references]
+ * @param {{emailId: string, keyword: string}} [options.initial.answers] The email to give the keyword
+ *   once the message is sent.
  */
 export function openComposer({ request, username, initial = {} }) {
   composer ??= createComposer();
@@ -30,6 +53,10 @@ function createComposer() {
   let account = null;
   let sending = false;
   let problem = null;
+  let attachments = [];
+  let threading = {};
+  let answers = null;
+  let attachmentList = null;
 
   const fields = {
     to: h("input", { name: "to", type: "text", autocomplete: "off" }),
@@ -40,17 +67,19 @@ function createComposer() {
   const sendButton = h("button", { type: "submit", class: "mm-send" }, "Send");
   const discardButton = h("button", { type: "button", class: "mm-discard", onClick: discard }, "Discard");
   const actions = h("div", { class: "mm-composer-actions" }, sendButton, discardButton);
+  const title = h("h2", { class: "mm-composer-title" }, NEW_MESSAGE);
+  const messageField = field("Message", fields.body, "mm-composer-message");
   const dialog = h(
     "dialog",
-    { class: "mm-composer", "aria-label": "New message", onKeydown: sendOnControlEnter },
+    { class: "mm-composer", "aria-label": NEW_MESSAGE, onKeydown: sendOnControlEnter },
     h(
       "form",
       { class: "mm-composer-form", onSubmit: submit },
-      h("h2", { class: "mm-composer-title" }, "New message"),
+      title,
       field("To", fields.to),
       field("Cc", fields.cc),
       field("Subject", fields.subject),
-      field("Message", fields.body, "mm-composer-message"),
+      messageField,
       actions,
     ),
   );
@@ -68,7 +97,60 @@ function createComposer() {
     for (const [name, input] of Object.entries(fields)) {
       input.value = values[name] ?? "";
     }
+    title.textContent = values.title ?? NEW_MESSAGE;
+    dialog.setAttribute("aria-label", title.textContent);
+    attachments = values.attachments ?? [];
+    threading = { inReplyTo: values.inReplyTo, references: values.references };
+    answers = values.answers ?? null;
+    showAttachments();
     setProblem(null);
+  }
+
+  function showAttachments() {
+    attachmentList?.remove();
+    attachmentList = null;
+    if (attachments.length === 0) {
+      return;
+    }
+    attachmentList = h(
+      "ul",
+      { class: "mm-composer-attachments", "aria-label": "Attachments" },
+      attachments.map((attachment) => {
+        const name = attachment.name || "Attachment";
+        return h(
+          "li",
+          { class: "mm-composer-attachment" },
+          h("span", { class: "mm-composer-attachment-name" }, name),
+          h(
+            "button",
+            {
+              type: "button",
+              class: "mm-composer-attachment-remove",
+              "aria-label": `Remove ${name}`,
+              "aria-disabled": sending && "true",
+              onClick: () => removeAttachment(attachment),
+            },
+            "Remove",
+          ),
+        );
+      }),
+    );
+    messageField.after(attachmentList);
+  }
+
+  function removeAttachment(attachment) {
+    if (sending) {
+      return;
+    }
+    const position = attachments.indexOf(attachment);
+    attachments = attachments.filter((kept) => kept !== attachment);
+    showAttachments();
+    const removeButtons = attachmentList?.querySelectorAll(".mm-composer-attachment-remove") ?? [];
+    if (removeButtons.length > 0) {
+      removeButtons[Math.min(position, removeButtons.length - 1)].focus();
+    } else {
+      fields.body.focus();
+    }
   }
 
   function setProblem(message) {
@@ -88,14 +170,20 @@ function createComposer() {
   }
 
   function open({ request, username, initial }) {
+    let filledBody = false;
     if (!sending) {
       account = { request, username };
       const hasInitialValues = Object.keys(fields).some((name) => (initial[name] ?? "") !== "");
       if (!hasText() || (hasInitialValues && confirm(DISCARD_QUESTION))) {
         fill(initial);
+        filledBody = fields.body.value !== "";
       }
     }
     show();
+    if (filledBody) {
+      fields.body.setSelectionRange(0, 0);
+      fields.body.scrollTop = 0;
+    }
   }
 
   function discard() {
@@ -129,7 +217,8 @@ function createComposer() {
     for (const input of Object.values(fields)) {
       input.readOnly = value;
     }
-    for (const button of [sendButton, discardButton]) {
+    const removeButtons = attachmentList?.querySelectorAll(".mm-composer-attachment-remove") ?? [];
+    for (const button of [sendButton, discardButton, ...removeButtons]) {
       if (value) {
         button.setAttribute("aria-disabled", "true");
       } else {
@@ -137,6 +226,14 @@ function createComposer() {
       }
     }
     sendButton.textContent = value ? "Sending…" : "Send";
+  }
+
+  async function markOriginal({ emailId, keyword }) {
+    try {
+      await account.request([buildKeywordCall(emailId, keyword)]);
+    } catch {
+      // The message is sent; the keyword only marks its original.
+    }
   }
 
   async function destroyUnsent(emailId) {
@@ -176,7 +273,15 @@ function createComposer() {
       setProblem("Add at least one recipient.");
       return;
     }
-    const message = { to: to.addresses, cc: cc.addresses, subject: fields.subject.value, body: fields.body.value };
+    const message = {
+      to: to.addresses,
+      cc: cc.addresses,
+      subject: fields.subject.value,
+      body: fields.body.value,
+      ...threading,
+      attachments,
+    };
+    const answered = answers;
     setProblem(null);
     setSending(true);
     try {
@@ -195,6 +300,9 @@ function createComposer() {
     fill({});
     if (dialog.open) {
       dialog.close();
+    }
+    if (answered) {
+      await markOriginal(answered);
     }
   }
 
