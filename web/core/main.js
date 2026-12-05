@@ -239,9 +239,10 @@ function buildAttachment(part, attachmentUrl) {
 
 async function showOwnImage(shown, part, targets, attachmentUrl) {
   try {
-    // The frame's policy allows images only from data: until Load images, so the page downloads
-    // the email's own images and hands them to the frame as data: URLs. The download is asked for
-    // as application/octet-stream, as every file is; the data: URL gives the image its own type.
+    // The frame's policy allows images only from data: until Load remote content, so the page
+    // downloads the email's own images and hands them to the frame as data: URLs. The download is
+    // asked for as application/octet-stream, as every file is; the data: URL gives the image its
+    // own type.
     const bytes = await fetchBlob({ fetch: (...args) => fetch(...args), url: attachmentUrl(part) });
     const dataUrl = imageDataUrl(part.type.toLowerCase(), bytes);
     for (const target of targets) {
