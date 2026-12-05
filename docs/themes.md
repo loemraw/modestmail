@@ -43,7 +43,7 @@ dark setting.
 | `--font-mono` | Code. |
 | `--base-size` | The root font size, as a percentage. |
 | `--leading` | Line height. |
-| `--text-small` | The account's name in the header, a row's count, date and preview, and an email's address, date and recipients in the reader. |
+| `--text-small` | The account's name in the header, a row's count, date and preview, an email's address, date and recipients in the reader, and an attachment's size. |
 | `--text-body` | Body text. |
 | `--text-h3`, `--text-h2`, `--text-h1` | Heading sizes: the header's title, the list's title and the composer's title use `--text-h3`, the open thread's subject `--text-h2`, the screens before the app `--text-h1`. `--text-h2` and `--text-h1` come down a step below 40rem. |
 
@@ -64,7 +64,7 @@ dark setting.
 |---|---|
 | `--page` | What everything sits on, plain-text emails included. |
 | `--text` | Words, in plain-text emails too, and the lines that matter. |
-| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, an email's address, date and recipients, the note on a truncated email, the reader's notes, switched-off buttons and inputs. |
+| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, an email's address, date and recipients, an attachment's size, the note on a truncated email, the reader's notes, switched-off buttons and inputs. |
 | `--line` | Lines that separate. |
 | `--surface` | Something under the pointer, the open thread's row, or something switched off. |
 | `--link`, `--link-hover` | Links; `--link` also in plain-text emails. |
@@ -75,7 +75,7 @@ dark setting.
 
 | Variable | For |
 |---|---|
-| `--rule` | 1px in `--line`: between the panes, between rows and between the emails of a thread. |
+| `--rule` | 1px in `--line`: between the panes, between rows and between the emails of a thread, and around each attachment. |
 | `--rule-strong` | 2px in `--text`: around buttons, inputs, notices and the composer. |
 
 Corners are square and nothing casts a shadow.
@@ -124,6 +124,11 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
           <p class="mm-email-truncated">This email is too long to show in full.</p>
           <button type="button" class="mm-load-images">Load images</button>
           <iframe class="mm-email-body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" title="Email from Jordan Example"></iframe>
+          <ul class="mm-attachments" aria-label="Attachments">
+            <li class="mm-attachment">
+              <a class="mm-attachment-link" href="…" download="notes.txt"><span class="mm-attachment-name">notes.txt</span> <span class="mm-attachment-size">245 bytes</span></a>
+            </li>
+          </ul>
         </section>
       </article>
     </section>
@@ -187,6 +192,13 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-load-images`: the button that shows the email again with its images from the web; only
   an email with such images has it, and pressing it removes it.
 - `.mm-email-body`: the frame the email is shown in.
+- `.mm-attachments`: the list of the email's attachments, after its frame, in the order the
+  server gives them; only an email with attachments has it.
+- `.mm-attachment`: one attachment in the list. It holds one `.mm-attachment-link`.
+- `.mm-attachment-link`: a link that downloads the attachment, holding the two parts below. A
+  link without `href` means the server gave no download address, and it downloads nothing.
+- `.mm-attachment-name`: the attachment's file name, or "Attachment" when it has none.
+- `.mm-attachment-size`: the attachment's size, such as "245 bytes" or "1.5 kB".
 - `.mm-email-problem`: the note an email that can't be shown holds instead, saying why. The
   thread's other emails still show.
 - `.mm-notices`: the notices, over the panes in their top right corner, oldest first. It is
@@ -241,7 +253,8 @@ thread fills the screen: opening a thread hides the list, and `.mm-back` returns
 the list, `.mm-row`, is a grid: the sender and, right after it, the count on the first line, with
 the date at the end of that line, then the subject, then the preview, the sender, subject and
 preview each cut short with an ellipsis. Each email's frame is as wide as the reader and as tall
-as the email.
+as the email. The email's attachments sit in a row under its frame and wrap onto more lines; a name
+too long for the reader wraps, anywhere if it has to, and the size beside it stays on one line.
 
 In the header, the title takes the room left over; the button and the account's name sit after
 it, the button keeping its width.

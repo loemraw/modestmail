@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequester, fetchSession, MethodError, RequestRefused } from "../../web/core/jmap.js";
+import { createRequester, fetchSession, fillUrlTemplate, MethodError, RequestRefused } from "../../web/core/jmap.js";
 
 const sessionUrl = "https://mail.example.test/.well-known/jmap";
 
@@ -21,7 +21,15 @@ test("fetchSession fetches the session URL with no options and returns the usern
   };
   const result = await fetchSession({ fetch, sessionUrl });
   assert.deepEqual(calls, [[sessionUrl]]);
-  assert.deepEqual(result, { username: "alice@example.test", accountId: "a1", apiUrl: "https://mail.example.test/jmap/", maxObjectsInGet: 500, canSend: false, raw: session });
+  assert.deepEqual(result, {
+    username: "alice@example.test",
+    accountId: "a1",
+    apiUrl: "https://mail.example.test/jmap/",
+    maxObjectsInGet: 500,
+    canSend: false,
+    downloadUrl: "",
+    raw: session,
+  });
 });
 
 test("fetchSession throws RequestRefused on 401 and on 403", async () => {
@@ -106,6 +114,58 @@ test("fetchSession says the server can't send when its capabilities leave out su
     const body = JSON.stringify({ ...session, capabilities });
     assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).canSend, false, JSON.stringify(capabilities));
   }
+});
+
+test("fetchSession keeps the session's downloadUrl exactly as the server sent it", async () => {
+  const downloadUrl = "/jmap/download/{accountId}/{blobId}/{name}?accept={type}";
+  const body = JSON.stringify({ ...session, downloadUrl });
+  assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).downloadUrl, downloadUrl);
+});
+
+test("fetchSession returns an empty downloadUrl when the session has none", async () => {
+  const body = JSON.stringify({ ...session, downloadUrl: undefined });
+  assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).downloadUrl, "");
+});
+
+test("fetchSession returns an empty downloadUrl when the session's isn't a string", async () => {
+  for (const downloadUrl of [null, 7, true, {}, ["/jmap/download/{blobId}"]]) {
+    const body = JSON.stringify({ ...session, downloadUrl });
+    assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).downloadUrl, "", JSON.stringify(downloadUrl));
+  }
+});
+
+const downloadValues = { accountId: "a1", blobId: "b2", name: "notes.txt", type: "application/octet-stream" };
+
+test("fillUrlTemplate puts each named value in its placeholder", () => {
+  const template = "https://mail.example.test/jmap/download/{accountId}/{blobId}/{name}?accept={type}";
+  assert.equal(
+    fillUrlTemplate(template, downloadValues, sessionUrl),
+    "https://mail.example.test/jmap/download/a1/b2/notes.txt?accept=application%2Foctet-stream",
+  );
+});
+
+test("fillUrlTemplate percent-encodes slashes, spaces, question marks, hashes and non-ASCII characters in values", () => {
+  const template = "https://mail.example.test/jmap/download/{accountId}/{blobId}/{name}";
+  assert.equal(
+    fillUrlTemplate(template, { ...downloadValues, name: "a/b c?d#e é.txt" }, sessionUrl),
+    "https://mail.example.test/jmap/download/a1/b2/a%2Fb%20c%3Fd%23e%20%C3%A9.txt",
+  );
+});
+
+test("fillUrlTemplate leaves a placeholder that values lacks as it is", () => {
+  const template = "https://mail.example.test/jmap/download/{accountId}?accept={type}&inherited={toString}";
+  assert.equal(
+    fillUrlTemplate(template, { accountId: "a1" }, sessionUrl),
+    "https://mail.example.test/jmap/download/a1?accept={type}&inherited={toString}",
+  );
+});
+
+test("fillUrlTemplate resolves a relative template against the base URL", () => {
+  const template = "/jmap/download/{accountId}/{blobId}/{name}?accept={type}";
+  assert.equal(
+    fillUrlTemplate(template, downloadValues, sessionUrl),
+    "https://mail.example.test/jmap/download/a1/b2/notes.txt?accept=application%2Foctet-stream",
+  );
 });
 
 const apiUrl = "https://mail.example.test/jmap/";

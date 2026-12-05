@@ -1,9 +1,14 @@
-// One thread: what to ask the server for, the parts of each email's body, how its addresses and
-// dates read, and the address of the page that opens it.
+// One thread: what to ask the server for, the parts of each email's body, how its addresses, dates
+// and attachments' sizes read, and the address of the page that opens it.
 
-const EMAIL_PROPERTIES = ["id", "threadId", "from", "to", "cc", "subject", "receivedAt", "htmlBody", "bodyValues"];
-const BODY_PROPERTIES = ["partId", "blobId", "type", "charset", "cid", "name", "disposition"];
+const EMAIL_PROPERTIES = ["id", "threadId", "from", "to", "cc", "subject", "receivedAt", "htmlBody", "bodyValues", "attachments"];
+const BODY_PROPERTIES = ["partId", "blobId", "type", "charset", "cid", "name", "disposition", "size"];
 const MAX_BODY_VALUE_BYTES = 1048576;
+const SIZE_UNITS = [
+  ["gigabyte", 1000 ** 3],
+  ["megabyte", 1000 ** 2],
+  ["kilobyte", 1000],
+];
 
 /**
  * @typedef {Object} Thread
@@ -101,6 +106,24 @@ export function formatAddressList(list) {
  */
 export function formatEmailDate(iso, { locale } = {}) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+}
+
+/**
+ * Writes an attachment's size in decimal units: in bytes below 1000, otherwise in the largest of
+ * kilobytes, megabytes and gigabytes that is no more than the size, to at most one decimal place.
+ *
+ * @param {number} bytes
+ * @param {Object} [options]
+ * @param {string} [options.locale] The browser's by default.
+ * @returns {string} Such as "245 bytes" or "1.5 kB" in English.
+ */
+export function formatSize(bytes, { locale } = {}) {
+  const unit = SIZE_UNITS.find(([, factor]) => bytes >= factor);
+  if (!unit) {
+    return new Intl.NumberFormat(locale, { style: "unit", unit: "byte", unitDisplay: "long" }).format(bytes);
+  }
+  const [name, factor] = unit;
+  return new Intl.NumberFormat(locale, { style: "unit", unit: name, unitDisplay: "short", maximumFractionDigits: 1 }).format(bytes / factor);
 }
 
 /**

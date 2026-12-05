@@ -453,6 +453,30 @@
     border: 0;
   }
 
+  /* Each attachment under the email, its name and size boxed in a rule. */
+  .mm-attachments {
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .mm-attachment {
+    max-width: 100%;
+    margin: 0;
+  }
+
+  .mm-attachment-link {
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border: var(--rule);
+  }
+
+  .mm-attachment-size {
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
   /* Notices stack in the panes' top right corner, each ruled like a button. */
   .mm-notices {
     gap: var(--space-2);
