@@ -363,6 +363,7 @@ class OpeningThreadTests(ReadingTestCase):
             else:
                 route.fulfill(status=401)
 
+        support.turn_off_live_updates(page)
         page.route(support.JMAP_API, refuse_the_thread)
         support.open_inbox(page)
         support.row_with_subject(page, LUNCH).locator(".mm-row").click()

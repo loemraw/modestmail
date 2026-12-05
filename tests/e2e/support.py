@@ -174,6 +174,21 @@ def change_jmap_requests(page, change):
     page.route(JMAP_API, edit)
 
 
+def turn_off_live_updates(page):
+    """Keeps the page from hearing of changes on the server: its event stream never connects.
+
+    For tests that count or answer the page's requests in order, which a refresh would upset.
+    """
+
+    def refuse_event_stream(route):
+        if route.request.resource_type == "eventsource":
+            route.abort()
+        else:
+            route.fallback()
+
+    page.route("**/*", refuse_event_stream)
+
+
 def page_colour(page, variable):
     """The colour a CSS variable resolves to on the page, as getComputedStyle writes colours."""
     return page.evaluate(
@@ -265,6 +280,45 @@ def destroy_emails_with_subject(subject):
         client.call("Email/set", {"accountId": client.account_id, "destroy": ids})
 
 
+def create_inbox_email(subject, text, message_id, in_reply_to=None, received_at=None, attachments=None):
+    """Creates a plain-text email to the test account in its Inbox, unread, and returns what
+    Email/set says of it, such as its id and threadId.
+
+    message_id is the email's Message-ID, without angle brackets. A reply names the Message-ID of
+    the email it answers in in_reply_to; it goes in In-Reply-To and References, as mail does.
+    received_at, a UTC date such as "2026-12-04T09:00:00Z", is when it arrived; by default, now.
+    attachments are JMAP body parts, each naming the blobId of a blob the account has.
+    """
+    email_to_create = {
+        "mailboxIds": {mailbox_ids()["inbox"]: True},
+        "keywords": {},
+        "from": [{"name": "Casey Test", "email": "casey@example.test"}],
+        "to": [{"name": "Alice", "email": USER}],
+        "subject": subject,
+        "messageId": [message_id],
+        "bodyValues": {"text": {"value": text}},
+        "textBody": [{"partId": "text", "type": "text/plain"}],
+    }
+    if in_reply_to is not None:
+        email_to_create["inReplyTo"] = [in_reply_to]
+        email_to_create["references"] = [in_reply_to]
+    if received_at is not None:
+        email_to_create["receivedAt"] = received_at
+    if attachments is not None:
+        email_to_create["attachments"] = attachments
+    client = mail_client()
+    created = client.call("Email/set", {"accountId": client.account_id, "create": {"email": email_to_create}})["created"]
+    return created["email"]
+
+
+def set_keyword(email_id, keyword, value):
+    """Adds a keyword, such as "$seen", to one of the test account's emails, or removes it when
+    value is False."""
+    client = mail_client()
+    patch = {f"keywords/{keyword}": True if value else None}
+    client.call("Email/set", {"accountId": client.account_id, "update": {email_id: patch}})
+
+
 def loaded_stylesheets(page):
     """The addresses, in document order, of the stylesheets the page has actually loaded."""
     return page.locator("link[rel=stylesheet]").evaluate_all(
@@ -289,6 +343,9 @@ class PageTestCase(unittest.TestCase):
         self.addCleanup(context.close)
         self.page = context.new_page()
         self.addCleanup(self.page.close)
+        # The page may still be asking for something, such as a live update, as the test ends: a
+        # route handler then fails once the page closes, and would fail the next test instead.
+        self.addCleanup(self.page.unroute_all, behavior="ignoreErrors")
         self.page_errors = []
         self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
 
