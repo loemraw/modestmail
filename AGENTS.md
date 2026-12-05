@@ -10,7 +10,8 @@ Read first: `README.md` (what this is, configuration, development) and `docs/the
   dependencies, no `package.json`, no TypeScript. JSDoc on exported functions. Two-space
   indent, double quotes, semicolons.
 - No third-party code in the page except DOMPurify, which sanitises emails. Python scripts use
-  the standard library only, pass argument lists, and never use `shell=True`.
+  the standard library only (the end-to-end tests also use Playwright, inside their Docker
+  image), pass argument lists, and never use `shell=True`.
 - Logic that doesn't need the page, such as `config.js` and `jmap.js`, doesn't touch the DOM
   or browser globals: it takes what it needs (fetch, storage, the clock) as arguments, so
   `node --test` can test it. DOM code lives in `main.js` and `dom.js`.
@@ -36,5 +37,10 @@ node --test "tests/unit/*.test.mjs"
 for f in $(find web -name '*.js'); do node --check "$f" || echo "FAIL $f"; done
 ```
 
-Unit tests inject fakes for the network, storage and clock; they never touch a server. Name a
-test by what it checks.
+```sh
+python3 tests/e2e/run.py
+```
+
+Unit tests inject fakes for the network, storage and clock; they never touch a server.
+End-to-end tests run the page in Chromium against a Stalwart of their own, both in Docker.
+Name a test by what it checks.
