@@ -1,6 +1,8 @@
 // The boot sequence: config, then themes, then the JMAP session, then the app's frame, the plugins
 // and the Inbox, then the thread the address names. When the page can't start, a screen says why.
 
+import { createCommandBar } from "./command-bar.js";
+import { createCommands } from "./commands.js";
 import { openComposer } from "./composer.js";
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
@@ -15,8 +17,11 @@ const root = document.getElementById("app");
 
 let openThreadId = null;
 let readerTurn = 0;
+let commandBar = null;
 
 function showScreen({ title, message, label, action }) {
+  // The bar's commands are the app's, and the screen takes the app's place.
+  commandBar?.close();
   root.replaceChildren(
     h(
       "main",
@@ -56,7 +61,7 @@ function loadThemes(urls) {
 }
 
 // Returns the app's notices.
-function showFrame(session, request) {
+function showFrame(session, { compose, openCommandBar }) {
   const app = h(
     "div",
     { class: "mm-app" },
@@ -64,12 +69,12 @@ function showFrame(session, request) {
       "header",
       { class: "mm-header" },
       h("h1", { class: "mm-title" }, "modestmail"),
-      session.canSend &&
-        h(
-          "button",
-          { type: "button", class: "mm-compose", onClick: () => openComposer({ request, username: session.username }) },
-          "New message",
-        ),
+      session.canSend && h("button", { type: "button", class: "mm-compose", onClick: compose }, "New message"),
+      h(
+        "button",
+        { type: "button", class: "mm-commands", "aria-keyshortcuts": "Control+K Meta+K", onClick: openCommandBar },
+        "Commands",
+      ),
       h("p", { class: "mm-account" }, session.username),
     ),
     h(
@@ -347,6 +352,21 @@ function nameInDownloadUrl(part) {
   return !part.name || part.name === "." || part.name === ".." ? "attachment" : part.name;
 }
 
+// Ctrl+K or ⌘K, while the app is shown, unless a plugin has taken the key or another modal
+// dialog, such as the composer, is open.
+function toggleOnControlK(event) {
+  const isShortcut = (event.key === "k" || event.key === "K") && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+  if (!isShortcut || event.defaultPrevented || root.querySelector(".mm-app") === null) {
+    return;
+  }
+  const modal = document.querySelector("dialog:modal");
+  if (modal !== null && !modal.classList.contains("mm-command-bar")) {
+    return;
+  }
+  event.preventDefault();
+  commandBar.toggle();
+}
+
 async function boot() {
   const configUrl = new URL("config.json", location.href).href;
   let config;
@@ -383,10 +403,31 @@ async function boot() {
           { accountId: session.accountId, blobId: part.blobId, name: nameInDownloadUrl(part), type: "application/octet-stream" },
           sessionUrl,
         );
-  const notices = showFrame(session, request);
+  const compose = () => openComposer({ request, username: session.username });
+  const commands = createCommands();
+  const notices = showFrame(session, { compose, openCommandBar: () => commandBar.open() });
+  commandBar = createCommandBar({ commands, reportProblem: notices.show });
+  document.addEventListener("keydown", toggleOnControlK);
+
+  const createApi = () => ({
+    account: { username: session.username },
+    addCommand: (command) => commands.add(command),
+    runCommand: (id) => commands.run(id, notices.show),
+    commands: () => commands.listAvailable(),
+  });
+  const core = createApi();
+  core.addCommand({ id: "new-message", title: "New message", isAvailable: () => session.canSend, run: compose });
+  core.addCommand({
+    id: "go-to-inbox",
+    title: "Go to Inbox",
+    isAvailable: () => openThreadId !== null,
+    run: () => {
+      location.hash = "";
+    },
+  });
   await startPlugins(config.plugins, {
     importModule: (url) => import(url),
-    createApi: () => ({ account: { username: session.username } }),
+    createApi,
     reportProblem: (problem) => {
       notices.show(pluginProblem(problem));
     },

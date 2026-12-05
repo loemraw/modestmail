@@ -290,8 +290,10 @@
     text-overflow: ellipsis;
   }
 
-  /* The button for a new message: as tall as a finger needs, spaced like the header around it. */
-  .mm-compose {
+  /* The buttons for a new message and for the command bar: as tall as a finger needs, spaced like
+     the header around them. */
+  .mm-compose,
+  .mm-commands {
     padding: 0 var(--space-3);
     white-space: nowrap;
   }
@@ -539,6 +541,46 @@
   .mm-composer-problem {
     margin: 0;
     color: var(--problem);
+  }
+
+  /* The command bar: a dialog over the dimmed app, the input above a plain list of commands, the
+     active one on the surface. */
+  .mm-command-bar {
+    padding: var(--space-3);
+    border: var(--rule-strong);
+    color: var(--text);
+    background: var(--page);
+  }
+
+  .mm-command-bar::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  .mm-command-input {
+    max-width: none;
+  }
+
+  .mm-command-list {
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .mm-command {
+    max-width: none;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    cursor: pointer;
+  }
+
+  .mm-command.is-active {
+    background: var(--surface);
+  }
+
+  .mm-command-none {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    color: var(--muted);
   }
 
   @media (max-width: 48rem) {

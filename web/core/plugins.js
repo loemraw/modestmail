@@ -64,6 +64,28 @@ export function pluginProblem({ path, message }) {
   return `The plugin ${path} didn't start: ${message}`;
 }
 
+/**
+ * Words for a thrown value: an Error's message, or its name when it has no message; else the
+ * value's message property when that is a string; else the value as a string. A value with no
+ * string form is described as such.
+ *
+ * @param {any} thrown
+ * @returns {string}
+ */
+export function describeThrown(thrown) {
+  try {
+    if (thrown instanceof Error) {
+      return String(thrown.message || thrown.name);
+    }
+    if (typeof thrown?.message === "string") {
+      return thrown.message;
+    }
+    return String(thrown);
+  } catch {
+    return "it failed with a value that can't be shown";
+  }
+}
+
 // Resolves to { setUp }, the module's default export, or to { problem } saying why the plugin
 // can't start.
 async function importPlugin(plugin, { importModule, wait }) {
@@ -73,7 +95,7 @@ async function importPlugin(plugin, { importModule, wait }) {
       return { problem: TOOK_TOO_LONG };
     }
     if ("error" in imported) {
-      return { problem: messageOf(imported.error) };
+      return { problem: describeThrown(imported.error) };
     }
     const setUp = imported.value.default;
     if (typeof setUp !== "function") {
@@ -81,7 +103,7 @@ async function importPlugin(plugin, { importModule, wait }) {
     }
     return { setUp };
   } catch (error) {
-    return { problem: messageOf(error) };
+    return { problem: describeThrown(error) };
   }
 }
 
@@ -92,9 +114,9 @@ async function setUpPlugin(plugin, setUp, { createApi, wait }) {
     if (outcome === TIMED_OUT) {
       return TOOK_TOO_LONG;
     }
-    return "error" in outcome ? messageOf(outcome.error) : undefined;
+    return "error" in outcome ? describeThrown(outcome.error) : undefined;
   } catch (error) {
-    return messageOf(error);
+    return describeThrown(error);
   }
 }
 
@@ -108,18 +130,4 @@ function settle(start) {
 
 function withinTimeLimit(settling, wait) {
   return Promise.race([settling, wait(PLUGIN_TIME_LIMIT_MS).then(() => TIMED_OUT)]);
-}
-
-function messageOf(thrown) {
-  try {
-    if (thrown instanceof Error) {
-      return String(thrown.message || thrown.name);
-    }
-    if (typeof thrown?.message === "string") {
-      return thrown.message;
-    }
-    return String(thrown);
-  } catch {
-    return "it failed with a value that can't be shown";
-  }
 }

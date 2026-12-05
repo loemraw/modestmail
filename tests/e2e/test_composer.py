@@ -131,7 +131,7 @@ class ComposerTests(support.PageTestCase):
         subject = self.own_subject()
         support.open_app(self.page)
         header = self.page.locator(".mm-header > *").evaluate_all("parts => parts.map(part => part.className)")
-        self.assertEqual(header, ["mm-title", "mm-compose", "mm-account"])
+        self.assertEqual(header, ["mm-title", "mm-compose", "mm-commands", "mm-account"])
         expect(self.page.locator(".mm-compose")).to_have_text("New message")
         self.page.locator(".mm-compose").click()
         expect(self.composer()).to_be_visible()

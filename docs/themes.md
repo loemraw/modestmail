@@ -64,9 +64,9 @@ dark setting.
 |---|---|
 | `--page` | What everything sits on, plain-text emails included. |
 | `--text` | Words, in plain-text emails too, and the lines that matter. |
-| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, an email's address, date and recipients, an attachment's size, the note on a truncated email, the reader's notes, switched-off buttons and inputs. |
+| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, an email's address, date and recipients, an attachment's size, the note on a truncated email, the reader's notes, the command bar's note when no command matches, switched-off buttons and inputs. |
 | `--line` | Lines that separate. |
-| `--surface` | Something under the pointer, the open thread's row, or something switched off. |
+| `--surface` | Something under the pointer, the open thread's row, the command bar's active command, or something switched off. |
 | `--link`, `--link-hover` | Links; `--link` also in plain-text emails. |
 | `--problem` | Something isn't working: an input marked `aria-invalid`, and the composer's problem. |
 | `--added`, `--mark` | Added text and search matches; defined for themes, unused by default. |
@@ -76,7 +76,7 @@ dark setting.
 | Variable | For |
 |---|---|
 | `--rule` | 1px in `--line`: between the panes, between rows and between the emails of a thread, and around each attachment. |
-| `--rule-strong` | 2px in `--text`: around buttons, inputs, notices and the composer. |
+| `--rule-strong` | 2px in `--text`: around buttons, inputs, notices, the composer and the command bar. |
 
 Corners are square and nothing casts a shadow.
 
@@ -90,6 +90,7 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
   <header class="mm-header">
     <h1 class="mm-title">modestmail</h1>
     <button type="button" class="mm-compose">New message</button>
+    <button type="button" class="mm-commands" aria-keyshortcuts="Control+K Meta+K">Commands</button>
     <p class="mm-account">alice@example.test</p>
   </header>
   <div class="mm-main">
@@ -148,6 +149,7 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-title`: the app's name, in the header.
 - `.mm-compose`: the button in the header that opens the composer. It is there only when the
   mail server offers sending.
+- `.mm-commands`: the button in the header that opens the command bar. It is always there.
 - `.mm-account`: the name of the account the page is connected to, in the header.
 - `.mm-main`: holds the two panes.
 - `.mm-list-pane`: the pane on the left.
@@ -245,6 +247,32 @@ outside `.mm-app`, the first time it opens:
 - `.mm-discard`: closes the composer without sending, asking first if anything is written. It is
   marked `aria-disabled="true"` while the email is being sent.
 
+### The command bar
+
+The command bar is a modal `<dialog>` that lists every command that can run now and runs the one
+picked. Ctrl+K or ⌘K, or `.mm-commands` in the header, opens it. It is added at the end of the
+`<body>`, outside `.mm-app`, the first time it opens:
+
+```
+<dialog class="mm-command-bar" aria-label="Commands">
+  <input class="mm-command-input" type="text" role="combobox" aria-expanded="true" aria-controls="mm-command-list" aria-autocomplete="list" aria-activedescendant="mm-command-0" placeholder="Type a command" autocomplete="off" aria-label="Command">
+  <ul class="mm-command-list" id="mm-command-list" role="listbox" aria-label="Commands" tabindex="-1">
+    <li class="mm-command is-active" id="mm-command-0" role="option" aria-selected="true">New message</li>
+    <li class="mm-command" id="mm-command-1" role="option" aria-selected="false">Go to Inbox</li>
+  </ul>
+  <p class="mm-command-none">No commands match.</p>
+</dialog>
+```
+
+- `.mm-command-bar`: the dialog; its `::backdrop` covers the app behind it.
+- `.mm-command-input`: where the person types to narrow the list down to the commands whose title
+  holds every word typed.
+- `.mm-command-list`: the commands that match, in the order they were added. It is empty when
+  none match.
+- `.mm-command`: one command, its title. It carries the state class `is-active`, and
+  `aria-selected="true"`, while it is the one Enter runs; the arrow keys and the pointer move it.
+- `.mm-command-none`: the note after the empty list; it is there only when no command matches.
+
 ### Layout
 
 `core/core.css` puts the list pane (between 18rem and 26rem) and the reader (the rest) side by
@@ -256,13 +284,18 @@ preview each cut short with an ellipsis. Each email's frame is as wide as the re
 as the email. The email's attachments sit in a row under its frame and wrap onto more lines; a name
 too long for the reader wraps, anywhere if it has to, and the size beside it stays on one line.
 
-In the header, the title takes the room left over; the button and the account's name sit after
-it, the button keeping its width.
+In the header, the title takes the room left over; the buttons and the account's name sit after
+it, the buttons keeping their width.
 
 The composer is 40rem wide, or the window's width less 2rem if that is smaller, and at most the
 window's height less 2rem. Its fields are one above the other, each its label above its input,
 and its buttons are in a row. The message is at least 12rem tall and can be made taller. At 48rem
 and narrower the composer fills the screen.
+
+The command bar is 36rem wide, or the window's width less 2rem if that is smaller. Its top is a
+tenth of the window's height down, and it is at most four fifths of the window's height tall. Its
+input is above the list and as wide as the bar, and the list scrolls when the bar has no room for
+all of it.
 
 The notices sit over the panes, in their top right corner, under the header. They stack one
 above the other, each 24rem wide or the window's width less 2rem, whichever is narrower, with its
