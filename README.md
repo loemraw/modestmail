@@ -11,6 +11,8 @@ its own.
 - **A small core.** The core does the basics of a mailbox: it connects to your account,
   lists the Inbox's threads, shows the thread you open, writes new mail and replies, marks
   threads read or unread, moves them to Trash, and offers every action in a command bar.
+- **Private by default.** An email can't run scripts, and can't load anything from the web
+  (which would tell its sender you opened it) until you choose Load images for it.
 - **Everything else is a plugin.** Folders, search, archiving, keyboard shortcuts in the style
   you like, and smarter features are plugins: ordinary JavaScript modules listed in
   `config.json`, written against the same API the core's own defaults use. A plugin can add
@@ -82,6 +84,10 @@ own origin and sends its requests there with the site's cookies, so it needs a p
 
 There is no build step: the browser loads `web/` as it is.
 
+`web/vendor/` holds DOMPurify, pinned in `scripts/vendor.json`. To update it, change the version,
+tarball and integrity there and run `python3 scripts/vendor.py`. CI checks that the committed
+files match.
+
 The dev server runs the page against a Stalwart in Docker, with a test account and seeded
 mail:
 
@@ -119,6 +125,7 @@ Each run starts a Stalwart of its own and removes it afterwards; `--keep` leaves
 `127.0.0.1:28081`. Other arguments go to `unittest`, such as `test_starting` to run one file. A
 failing test leaves a screenshot in `tests/e2e/output/`.
 
-GitHub Actions runs the unit tests, a syntax check of every script and the end-to-end tests on
-every pull request and every push to `main`. When the end-to-end tests fail, the run keeps
-`tests/e2e/output/` as an artifact named `e2e-output`.
+GitHub Actions checks `web/vendor/` against the pinned release, and runs the unit tests, a
+syntax check of every script and the end-to-end tests, on every pull request and every push to
+`main`. When the end-to-end tests fail, the run keeps `tests/e2e/output/` as an artifact named
+`e2e-output`.

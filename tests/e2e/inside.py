@@ -66,7 +66,7 @@ def main():
         wait_until_answering(server)
         passed = run_tests(sys.argv[1:])
     finally:
-        support.stop_browser()
+        support.stop_browsers()
         server.terminate()
         server.wait()
     sys.exit(0 if passed else 1)

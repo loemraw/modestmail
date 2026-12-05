@@ -1,6 +1,9 @@
-"""What the end-to-end tests share: the browser, the page's address and screenshots of failures."""
+"""What the end-to-end tests share: the browser, the page's address, the seeded mail, the reader's
+frames and screenshots of failures."""
 
 import collections
+import email
+import email.policy
 import json
 import os
 import re
@@ -17,33 +20,36 @@ import stalwart  # noqa: E402
 APP_URL = stalwart.PUBLIC_URL + "/"
 USER = stalwart.USER
 JMAP_API = "**/jmap/"
+FRAMES = ".mm-reader iframe.mm-email-body"
 OUTPUT = "/output"
 TIMEOUT = 10_000
 
 expect.set_options(timeout=TIMEOUT)
 
 _playwright = None
-_browser = None
+_browsers = {}
 
 
-def browser():
-    """The one Chromium the tests share, started on first use."""
-    global _playwright, _browser
-    if _browser is None:
-        _playwright = sync_playwright().start()
-        _browser = _playwright.chromium.launch()
-    return _browser
+def browser(**launch_options):
+    """The Chromium the tests share for these launch options, started on first use."""
+    global _playwright
+    key = json.dumps(launch_options, sort_keys=True)
+    if key not in _browsers:
+        if _playwright is None:
+            _playwright = sync_playwright().start()
+        _browsers[key] = _playwright.chromium.launch(**launch_options)
+    return _browsers[key]
 
 
-def stop_browser():
-    if _browser is not None:
-        _browser.close()
+def stop_browsers():
+    for started in _browsers.values():
+        started.close()
     if _playwright is not None:
         _playwright.stop()
 
 
-def new_context(**options):
-    context = browser().new_context(**options)
+def new_context(launch_options=None, **options):
+    context = browser(**(launch_options or {})).new_context(**options)
     context.set_default_timeout(TIMEOUT)
     return context
 
@@ -102,6 +108,52 @@ def thread_name(file_name):
     return re.sub(r"^(re:\s*)+", "", seed_subject(file_name), flags=re.IGNORECASE).lower()
 
 
+def seed_message(file_name):
+    """A seed email, parsed."""
+    with open(os.path.join(stalwart.SEED_FOLDER, file_name), "rb") as file:
+        return email.message_from_binary_file(file, policy=email.policy.default)
+
+
+def row_with_subject(page, subject):
+    """The list's .mm-item whose subject is exactly subject."""
+    exact = re.compile(f"^{re.escape(subject)}$")
+    return page.locator(".mm-item").filter(has=page.locator(".mm-row-subject", has_text=exact))
+
+
+def open_thread(page, subject):
+    """Clicks the row whose subject is subject, and waits until the reader shows each of the
+    thread's emails in its frame."""
+    item = row_with_subject(page, subject)
+    item.locator(".mm-row").click()
+    # The row is selected as the reader starts on the thread, so what follows is this thread's.
+    expect(item).to_have_class(re.compile(r"\bis-selected\b"))
+    expect(page.locator(".mm-thread")).to_be_attached()
+    wait_for_email_frames(page)
+
+
+def wait_for_email_frames(page):
+    """Waits until every email frame in the reader has loaded and shows its email."""
+    page.wait_for_function(
+        """(selector) => [...document.querySelectorAll(selector)].every((frame) => {
+            const doc = frame.contentDocument;
+            return doc?.readyState === "complete" && doc.body?.childElementCount > 0;
+        })""",
+        arg=FRAMES,
+    )
+
+
+def in_email_frame(page, script, arg=None, index=0):
+    """Runs script, a JavaScript function of an email frame's document and arg, from the page.
+
+    The frame runs no scripts of its own, but the page can reach into it: the frame is
+    sandboxed with allow-same-origin.
+    """
+    return page.evaluate(
+        f"([selector, index, arg]) => ({script})(document.querySelectorAll(selector)[index].contentDocument, arg)",
+        [FRAMES, index, arg],
+    )
+
+
 def change_jmap_requests(page, change):
     """Calls change(name, arguments) on every method call the page posts to the JMAP API.
 
@@ -120,6 +172,21 @@ def change_jmap_requests(page, change):
     page.route(JMAP_API, edit)
 
 
+def page_colour(page, variable):
+    """The colour a CSS variable resolves to on the page, as getComputedStyle writes colours."""
+    return page.evaluate(
+        """(variable) => {
+            const probe = document.createElement("span");
+            probe.style.color = `var(${variable})`;
+            document.body.append(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+        }""",
+        variable,
+    )
+
+
 def loaded_stylesheets(page):
     """The addresses, in document order, of the stylesheets the page has actually loaded."""
     return page.locator("link[rel=stylesheet]").evaluate_all(
@@ -129,16 +196,18 @@ def loaded_stylesheets(page):
 
 
 class PageTestCase(unittest.TestCase):
-    """Each test gets a new browser context, made with context_options, and a new page, self.page.
+    """Each test gets a new browser context, made with context_options in a browser launched with
+    launch_options, and a new page, self.page.
 
     The test opens the app itself. Uncaught errors in the page are collected in
     self.page_errors.
     """
 
+    launch_options = {}
     context_options = {}
 
     def setUp(self):
-        context = new_context(**self.context_options)
+        context = new_context(self.launch_options, **self.context_options)
         self.addCleanup(context.close)
         self.page = context.new_page()
         self.addCleanup(self.page.close)

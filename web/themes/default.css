@@ -310,7 +310,8 @@
 
   /* ---------- modestmail's own ---------- */
 
-  /* The panes sit side by side, separated by a rule; on a narrow screen the list is alone. */
+  /* The panes sit side by side, separated by a rule; on a narrow screen the list or the open
+     thread is alone. */
   .mm-list-pane {
     border-right: var(--rule);
   }
@@ -320,7 +321,7 @@
   }
 
   /* The thread list: a title, then a row for each thread. Unread threads are bold, read ones
-     muted. */
+     muted, and the open one sits on the surface. */
   .mm-list-title {
     margin: 0;
     padding: var(--space-2) var(--space-3);
@@ -335,9 +336,29 @@
   .mm-item {
     max-width: none;
     margin: 0;
+    border-bottom: var(--rule);
+  }
+
+  /* A row is a link that reads as text, so it keeps the row's colours, under the pointer too. */
+  .mm-row,
+  .mm-row:hover {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .mm-row {
     padding: var(--space-2) var(--space-3);
     column-gap: var(--space-2);
-    border-bottom: var(--rule);
+  }
+
+  .mm-row:hover,
+  .mm-item.is-selected .mm-row {
+    background: var(--surface);
+  }
+
+  /* Drawn inside the row, where the list pane can't cut it off. */
+  .mm-row:focus-visible {
+    outline-offset: -3px;
   }
 
   .mm-row-count,
@@ -364,6 +385,66 @@
 
   .mm-more {
     margin: var(--space-3);
+  }
+
+  /* The reader: the link back to the list on a narrow screen, then the thread's subject, then
+     each email, oldest first, under a rule; or a note in the thread's place. */
+  .mm-back {
+    display: inline-block;
+    margin-top: var(--space-3);
+  }
+
+  .mm-thread-header {
+    padding: var(--space-3) 0;
+  }
+
+  .mm-thread-subject {
+    margin: 0;
+    font-size: var(--text-h2);
+  }
+
+  .mm-email {
+    padding: var(--space-3) 0;
+    border-top: var(--rule);
+  }
+
+  .mm-email-header p {
+    margin: 0;
+  }
+
+  .mm-email-name {
+    font-weight: 700;
+  }
+
+  .mm-email-address,
+  .mm-email-date,
+  .mm-email-to,
+  .mm-email-cc {
+    color: var(--muted);
+    font-size: var(--text-small);
+  }
+
+  .mm-email-truncated,
+  .mm-email-problem,
+  .mm-reader-note {
+    color: var(--muted);
+  }
+
+  .mm-email-problem {
+    margin: 0;
+  }
+
+  .mm-reader-note {
+    margin-top: var(--space-3);
+  }
+
+  .mm-load-images {
+    margin: var(--space-2) 0;
+  }
+
+  .mm-email-body {
+    margin-top: var(--space-2);
+    border: 0;
   }
 
   @media (max-width: 48rem) {

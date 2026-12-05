@@ -26,8 +26,8 @@ its selectors. Put your theme in `@layer mm-theme` instead if you want it to sit
 default theme by the usual rules of specificity and order.
 
 The layout's hiding rules are marked `!important`. An important rule in an earlier layer beats
-every rule in a later one, so no theme can show what the layout hides, such as the reader on a
-narrow screen.
+every rule in a later one, so no theme can show what the layout hides, such as the list on a
+narrow screen while a thread is open.
 
 ## The default theme's variables
 
@@ -39,13 +39,13 @@ dark setting.
 
 | Variable | For |
 |---|---|
-| `--font` | The one family for all text. |
+| `--font` | The one family for all text, plain-text emails included. |
 | `--font-mono` | Code. |
 | `--base-size` | The root font size, as a percentage. |
 | `--leading` | Line height. |
-| `--text-small` | The account's name in the header, and a row's count, date and preview. |
+| `--text-small` | The account's name in the header, a row's count, date and preview, and an email's address, date and recipients in the reader. |
 | `--text-body` | Body text. |
-| `--text-h3`, `--text-h2`, `--text-h1` | Heading sizes: the header's title and the list's title use `--text-h3`, the screens before the app `--text-h1`. `--text-h2` and `--text-h1` come down a step below 40rem. |
+| `--text-h3`, `--text-h2`, `--text-h1` | Heading sizes: the header's title and the list's title use `--text-h3`, the open thread's subject `--text-h2`, the screens before the app `--text-h1`. `--text-h2` and `--text-h1` come down a step below 40rem. |
 
 ### Space and size
 
@@ -62,12 +62,12 @@ dark setting.
 
 | Variable | For |
 |---|---|
-| `--page` | What everything sits on. |
-| `--text` | Words, and the lines that matter. |
-| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, switched-off buttons and inputs. |
+| `--page` | What everything sits on, plain-text emails included. |
+| `--text` | Words, in plain-text emails too, and the lines that matter. |
+| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, an email's address, date and recipients, the note on a truncated email, the reader's notes, switched-off buttons and inputs. |
 | `--line` | Lines that separate. |
-| `--surface` | Something under the pointer, or switched off. |
-| `--link`, `--link-hover` | Links. |
+| `--surface` | Something under the pointer, the open thread's row, or something switched off. |
+| `--link`, `--link-hover` | Links; `--link` also in plain-text emails. |
 | `--problem` | Something isn't working: an input marked `aria-invalid`. |
 | `--added`, `--mark` | Added text and search matches; defined for themes, unused by default. |
 
@@ -75,7 +75,7 @@ dark setting.
 
 | Variable | For |
 |---|---|
-| `--rule` | 1px in `--line`: between the panes and between rows. |
+| `--rule` | 1px in `--line`: between the panes, between rows and between the emails of a thread. |
 | `--rule-strong` | 2px in `--text`: around buttons and inputs. |
 
 Corners are square and nothing casts a shadow.
@@ -86,7 +86,7 @@ These class names are the contract between the app and themes. The app is plain 
 the page's own document: there is no Shadow DOM, so every part can be styled.
 
 ```
-<div class="mm-app">
+<div class="mm-app is-reading">
   <header class="mm-header">
     <h1 class="mm-title">modestmail</h1>
     <p class="mm-account">alice@example.test</p>
@@ -95,22 +95,43 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
     <section class="mm-list-pane" aria-label="Threads">
       <h2 class="mm-list-title">Inbox</h2>
       <ul class="mm-list">
-        <li class="mm-item is-unread" data-thread-id="t1">
-          <span class="mm-row-from">Casey Test</span>
-          <span class="mm-row-count">3</span>
-          <time class="mm-row-date" datetime="2026-12-04T17:46:00Z">5:46 PM</time>
-          <span class="mm-row-subject">Offsite agenda</span>
-          <span class="mm-row-preview">Looks good to me. Could we move the roadmap session…</span>
+        <li class="mm-item is-unread is-selected" data-thread-id="t1">
+          <a class="mm-row" href="#thread=t1" aria-current="true">
+            <span class="mm-row-from">Casey Test</span>
+            <span class="mm-row-count">3</span>
+            <time class="mm-row-date" datetime="2026-12-04T17:46:00Z">5:46 PM</time>
+            <span class="mm-row-subject">Offsite agenda</span>
+            <span class="mm-row-preview">Looks good to me. Could we move the roadmap session…</span>
+          </a>
         </li>
       </ul>
       <button type="button" class="mm-more">Show more</button>
     </section>
-    <section class="mm-reader" aria-label="Thread"></section>
+    <section class="mm-reader" aria-label="Thread">
+      <a class="mm-back" href="#">Inbox</a>
+      <article class="mm-thread">
+        <header class="mm-thread-header">
+          <h2 class="mm-thread-subject">Offsite agenda</h2>
+        </header>
+        <section class="mm-email" data-email-id="e1">
+          <header class="mm-email-header">
+            <p class="mm-email-from"><span class="mm-email-name">Jordan Example</span> <span class="mm-email-address">jordan@example.test</span></p>
+            <time class="mm-email-date" datetime="2026-12-02T16:11:00Z">Dec 2, 2026, 4:11 PM</time>
+            <p class="mm-email-to">To: Alice <alice@example.test>, Casey Test <casey@example.test></p>
+            <p class="mm-email-cc">Cc: Riley Placeholder <riley@example.test></p>
+          </header>
+          <p class="mm-email-truncated">This email is too long to show in full.</p>
+          <button type="button" class="mm-load-images">Load images</button>
+          <iframe class="mm-email-body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" title="Email from Jordan Example"></iframe>
+        </section>
+      </article>
+    </section>
   </div>
 </div>
 ```
 
-- `.mm-app`: the whole app, filling the window.
+- `.mm-app`: the whole app, filling the window. It carries the state class `is-reading` while
+  a thread is open in the reader.
 - `.mm-header`: the bar at the top.
 - `.mm-title`: the app's name, in the header.
 - `.mm-account`: the name of the account the page is connected to, in the header.
@@ -119,8 +140,11 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-list-title`: the heading of the list, the name of the mailbox it shows.
 - `.mm-list`: the list of threads.
 - `.mm-item`: one thread in the list, shown as its newest email in the Inbox: that email's
-  sender, date, subject and preview. It carries `data-thread-id`, and the state class
-  `is-unread` while that email is unread. It holds the five parts below.
+  sender, date, subject and preview. It carries `data-thread-id`, the state class `is-unread`
+  while that email is unread, and the state class `is-selected` while its thread is open in
+  the reader. It holds one `.mm-row`.
+- `.mm-row`: the row itself, a link to the thread (`href="#thread=<id>"`) that holds the five
+  parts below. It is marked `aria-current="true"` while its thread is open.
 - `.mm-row-from`: who sent the thread's newest email in the Inbox.
 - `.mm-row-count`: how many emails the thread holds; only threads with more than one have it.
 - `.mm-row-date`: when the newest email arrived, a `<time>` whose `datetime` is the full date.
@@ -132,17 +156,57 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-more`: the button after the list, there while the mailbox has threads the list doesn't
   show. It loads the next of the newest threads, and is marked `aria-disabled="true"` while it
   loads.
-- `.mm-reader`: the pane on the right.
+- `.mm-reader`: the pane on the right. While a thread is open, it holds `.mm-back`, then the
+  thread or a note in its place.
+- `.mm-back`: the link back to the list, first in the reader whenever a thread is open: while
+  it loads, on a note, and with the thread. Only narrow screens show it.
+- `.mm-reader-note`: the note in the reader while a thread loads, or when it can't be shown,
+  such as one that no longer exists.
+- `.mm-thread`: the open thread: its header, then each of its emails, oldest first.
+- `.mm-thread-header`: the top of the thread, holding its subject.
+- `.mm-thread-subject`: the subject of the thread's first email.
+- `.mm-email`: one email of the thread. It carries `data-email-id`.
+- `.mm-email-header`: who sent the email, when, and to whom.
+- `.mm-email-from`: the sender, as the two parts below.
+- `.mm-email-name`: the sender's name, or their address when they have no name.
+- `.mm-email-address`: the sender's address; only a sender with a name has it.
+- `.mm-email-date`: when the email arrived, a `<time>` whose `datetime` is the full date.
+- `.mm-email-to`: the email's recipients, after "To:"; only an email with To recipients has it.
+- `.mm-email-cc`: the email's copied recipients, after "Cc:"; only an email with a Cc has it.
+- `.mm-email-truncated`: the note that the email is too long to show in full; only an email
+  cut short has it.
+- `.mm-load-images`: the button that shows the email again with its images from the web; only
+  an email with such images has it, and pressing it removes it.
+- `.mm-email-body`: the frame the email is shown in.
+- `.mm-email-problem`: the note an email that can't be shown holds instead, saying why. The
+  thread's other emails still show.
 - `.mm-screen`: the screens shown before the app, such as one saying the page can't start: a
   heading, a paragraph and a button.
 
 ### Layout
 
 `core/core.css` puts the list pane (between 18rem and 26rem) and the reader (the rest) side by
-side, each scrolling on its own. At 48rem and narrower the reader is hidden. A row of the list is a
-grid: the sender and, right after it, the count on the first line, with the date at the end of
-that line, then the subject, then the preview, the sender, subject and preview each cut short
-with an ellipsis.
+side, each scrolling on its own, and hides `.mm-back`. At 48rem and narrower, the list or the open
+thread fills the screen: opening a thread hides the list, and `.mm-back` returns to it. A row of
+the list, `.mm-row`, is a grid: the sender and, right after it, the count on the first line, with
+the date at the end of that line, then the subject, then the preview, the sender, subject and
+preview each cut short with an ellipsis. Each email's frame is as wide as the reader and as tall
+as the email.
+
+### The email frame
+
+Each email is shown in a frame of its own: a separate document with its own small stylesheet.
+
+- A plain-text email takes the theme's `--font`, `--text`, `--page` and `--link`, and its colour
+  scheme, so it is dark when the page is.
+- An HTML email is shown as its sender wrote it, on a light page, unless it declares it supports
+  dark mode: with a `color-scheme` or `supported-color-schemes` meta tag that names `dark`, or
+  with `prefers-color-scheme: dark` or a `color-scheme` that names `dark` in its styles. Such an
+  email follows the page's colour scheme, on the system's own colours.
+
+Themes don't otherwise reach inside the frame: they style around it, such as its margins and the
+header above it. Browsers give a frame a border, and `core/core.css` leaves it, so a theme should
+reset it, such as with `border: 0`.
 
 ## Writing a theme
 
