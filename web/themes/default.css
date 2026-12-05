@@ -447,10 +447,10 @@
     border: 0;
   }
 
-  /* Notices stack below the panes, each ruled like a button. */
+  /* Notices stack in the panes' top right corner, each ruled like a button. */
   .mm-notices {
     gap: var(--space-2);
-    padding-bottom: var(--space-3);
+    padding: var(--space-3);
   }
 
   .mm-notice {

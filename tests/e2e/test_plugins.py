@@ -62,6 +62,23 @@ def failing_plugins(count):
     return [f"plugins/{name}" for name in names], {name: throwing(f"Problem {name}.") for name in names}
 
 
+def assert_over_the_panes_top_right_corner(test, notice):
+    """The notice is at the right of the panes' top, below the header, and the panes keep the
+    window's height below the header."""
+    width = test.page.viewport_size["width"]
+    height = test.page.viewport_size["height"]
+    header = test.page.locator(".mm-header").bounding_box()
+    main = test.page.locator(".mm-main").bounding_box()
+    box = notice.bounding_box()
+    header_bottom = header["y"] + header["height"]
+    test.assertGreaterEqual(box["y"], header_bottom)
+    test.assertLess(box["y"], header_bottom + 40)
+    test.assertLessEqual(box["x"] + box["width"], width)
+    test.assertGreater(box["x"] + box["width"], width - 40)
+    test.assertAlmostEqual(main["y"], header_bottom, delta=0.5)
+    test.assertAlmostEqual(main["y"] + main["height"], height, delta=0.5)
+
+
 class PluginPageTestCase(support.PageTestCase):
     def serve(self, plugins, modules, hold=()):
         """Answers config.json with these plugins, and /plugins/<name> with modules[name], or 404.
@@ -252,6 +269,32 @@ class PluginTests(PluginPageTestCase):
         self.assertTrue(self.page.evaluate("document.activeElement === document.body"))
         self.assertEqual(self.page_errors, [])
 
+    def test_a_notice_sits_over_the_panes_top_right_corner(self):
+        self.serve(["plugins/throws.js"], {"throws.js": throwing("Something broke.")})
+        support.open_inbox(self.page)
+
+        notice = self.page.locator(".mm-notice")
+        expect(notice).to_be_visible()
+        assert_over_the_panes_top_right_corner(self, notice)
+        self.assertEqual(self.page_errors, [])
+
+    def test_clicks_beside_a_notice_reach_the_pane_under_it(self):
+        self.serve(["plugins/throws.js"], {"throws.js": throwing("Something broke.")})
+        support.open_inbox(self.page)
+
+        notice = self.page.locator(".mm-notice").bounding_box()
+        area = self.page.locator(".mm-notices").bounding_box()
+        x = notice["x"] - 4
+        y = notice["y"] + notice["height"] / 2
+        self.assertGreaterEqual(x, area["x"])
+        hit = self.page.evaluate(
+            "([x, y]) => { const hit = document.elementFromPoint(x, y); "
+            "return { inNotices: hit.closest('.mm-notices') !== null, inReader: hit.closest('.mm-reader') !== null }; }",
+            [x, y],
+        )
+        self.assertEqual(hit, {"inNotices": False, "inReader": True})
+        self.assertEqual(self.page_errors, [])
+
     def test_plugins_with_the_wrong_type_stop_the_page_naming_the_key(self):
         self.serve("plugins/hello.js", {"hello.js": RECORDER})
         self.page.goto(support.APP_URL)
@@ -284,7 +327,7 @@ class NarrowPluginTests(PluginPageTestCase):
         self.assertLessEqual(button["x"] + button["width"], box["x"] + box["width"])
         self.assertEqual(self.page_errors, [])
 
-    def test_a_notice_doesnt_cover_show_more(self):
+    def test_a_notice_sits_over_the_panes_top_right_corner_and_leaves_show_more_uncovered(self):
         def small_pages(name, arguments):
             if name == "Email/query":
                 arguments["limit"] //= 10
@@ -298,17 +341,23 @@ class NarrowPluginTests(PluginPageTestCase):
         self.serve(["plugins/throws.js"], {"throws.js": throwing(long_message)})
         support.open_inbox(self.page)
 
-        expect(self.page.locator(".mm-notice")).to_have_count(1)
+        notice = self.page.locator(".mm-notice")
+        expect(notice).to_have_count(1)
+        assert_over_the_panes_top_right_corner(self, notice)
         self.page.locator(".mm-list-pane").evaluate("pane => { pane.scrollTop = pane.scrollHeight; }")
         more = self.page.locator(".mm-more")
         more_box = more.bounding_box()
-        self.assertLessEqual(more_box["y"] + more_box["height"], self.page.locator(".mm-notices").bounding_box()["y"])
+        at_its_centre = self.page.evaluate(
+            "([x, y]) => document.elementFromPoint(x, y).closest('.mm-more') !== null",
+            [more_box["x"] + more_box["width"] / 2, more_box["y"] + more_box["height"] / 2],
+        )
+        self.assertTrue(at_its_centre)
 
         more.click()
         expect(self.page.locator(".mm-item")).to_have_count(10)
         self.assertEqual(self.page_errors, [])
 
-    def test_many_notices_scroll_and_leave_the_list_on_screen(self):
+    def test_many_notices_scroll_within_the_panes_and_leave_the_header_uncovered(self):
         plugins, modules = failing_plugins(8)
         self.serve(plugins, modules)
         support.open_inbox(self.page)
@@ -316,10 +365,16 @@ class NarrowPluginTests(PluginPageTestCase):
         notices = self.page.locator(".mm-notice")
         expect(notices).to_have_count(8)
         area = self.page.locator(".mm-notices")
-        self.assertLessEqual(area.bounding_box()["height"], 0.4 * self.viewport["height"] + 0.5)
-        scrolled_to = area.evaluate("area => { area.scrollTop = area.scrollHeight; return area.scrollTop; }")
-        self.assertGreater(scrolled_to, 0)
+        area_box = area.bounding_box()
+        main_box = self.page.locator(".mm-main").bounding_box()
+        header_box = self.page.locator(".mm-header").bounding_box()
+        self.assertGreaterEqual(area_box["y"], header_box["y"] + header_box["height"])
+        self.assertLessEqual(area_box["y"] + area_box["height"], main_box["y"] + main_box["height"] + 0.5)
+
+        first = notices.first.bounding_box()
+        self.page.mouse.move(first["x"] + first["width"] / 2, first["y"] + first["height"] / 2)
+        self.page.mouse.wheel(0, 2000)
         expect(notices.last).to_be_in_viewport()
-        expect(self.page.locator(".mm-list-title")).to_be_in_viewport()
-        expect(self.page.locator(".mm-item").first).to_be_in_viewport()
+        self.assertGreater(area.evaluate("area => area.scrollTop"), 0)
+        expect(self.page.locator(".mm-title")).to_be_in_viewport()
         self.assertEqual(self.page_errors, [])

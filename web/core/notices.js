@@ -1,4 +1,4 @@
-// Notices: messages at the bottom of the window that stay until they're dismissed.
+// Notices: messages over the panes, in their top right corner, that stay until they're dismissed.
 
 import { h } from "./dom.js";
 

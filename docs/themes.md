@@ -186,8 +186,8 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-email-body`: the frame the email is shown in.
 - `.mm-email-problem`: the note an email that can't be shown holds instead, saying why. The
   thread's other emails still show.
-- `.mm-notices`: the notices, below the panes, oldest first. It is always in the app, empty
-  while there are none.
+- `.mm-notices`: the notices, over the panes in their top right corner, oldest first. It is
+  always in the app, empty while there are none.
 - `.mm-notice`: one notice, such as one naming a plugin that didn't start. It stays until it's
   dismissed.
 - `.mm-notice-text`: what the notice says.
@@ -205,10 +205,10 @@ the date at the end of that line, then the subject, then the preview, the sender
 preview each cut short with an ellipsis. Each email's frame is as wide as the reader and as tall
 as the email.
 
-The notices sit below the panes, which shrink to make room for them. They stack one above the
-other and centred, each 40rem wide or the window's width less 2rem, whichever is narrower, with
-its text before the button. The notices take at most 40% of the window's height and scroll past
-that. With none, the area is hidden.
+The notices sit over the panes, in their top right corner, under the header. They stack one
+above the other, each 24rem wide or the window's width less 2rem, whichever is narrower, with its
+text before the button. They take at most the panes' height and scroll past that. Around and
+between them, clicks go through to the panes. With none, the area is hidden.
 
 ### The email frame
 
