@@ -1,3 +1,41 @@
 # modestmail
 
-A webmail client for JMAP servers. The core does as little as possible; plugins and themes do the rest.
+A webmail client for one person and one mail account on a Stalwart server. It runs entirely
+in the browser as static files and talks to the server only over JMAP; it has no server of
+its own.
+
+- **One person, one account.** It signs in to one account and shows that account's own mail.
+- **JMAP, made for Stalwart.** Everything it does, from reading mail to keeping plugins'
+  data, is a JMAP request to the mail server. It uses only JMAP's standards and the IETF
+  drafts under [Where data lives](#where-data-lives), never Stalwart's own API.
+- **A small core.** The core does the basics of a mailbox: it signs you in, lists the
+  Inbox's threads, shows the thread you open, writes new mail and replies, marks threads read
+  or unread, moves them to Trash, and offers every action in a command bar.
+- **Everything else is a plugin.** Folders, search, archiving, keyboard shortcuts in the style
+  you like, and smarter features are plugins: ordinary JavaScript modules listed in
+  `config.json`, written against the same API the core's own defaults use. A plugin can add
+  commands, shortcuts and views, replace how rows, headers and attachments are drawn, change
+  an email before it's shown, call any JMAP method and keep data of its own. Plugins aren't
+  sandboxed, so install only plugins you trust. No plugin can let an email run scripts or see
+  an email before it's sanitised.
+- **Its look is a theme:** a CSS file built on a small set of variables and documented class
+  names.
+
+## Where data lives
+
+Whatever a plugin remembers is kept in the mail account, so it follows you to every device.
+Only what belongs to one browser stays in that browser.
+
+| What | Where | On every device |
+|---|---|---|
+| The deployment's settings, and each plugin's options | `config.json`, beside the page | yes, read-only |
+| Data about one email or folder, such as a snooze time, a note or a receipt's total | the object's `privateMetadata`, in the plugin's namespace ([JMAP Object Metadata](https://datatracker.ietf.org/doc/draft-ietf-jmap-metadata/)) | yes |
+| Tags that other mail apps should see too | keywords on the email (RFC 8621), which IMAP apps show as flags | yes |
+| A plugin's own data, such as settings changed in the app, lists or saved searches | a JSON file per plugin in the account's file storage, in a `.modestmail` folder ([JMAP File Storage](https://datatracker.ietf.org/doc/draft-ietf-jmap-filenode/)) | yes |
+| Things that belong to one browser, such as the last view or a cache | `localStorage` | no |
+
+A change to metadata or to a file changes the account's state like any other change, so push
+tells every open page about it, and `Email/query` can find emails by their metadata.
+
+Removing a plugin leaves its data in the account, where adding the plugin back finds it
+again. Metadata is deleted with its email or folder.
