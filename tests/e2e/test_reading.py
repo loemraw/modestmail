@@ -3,11 +3,10 @@
 import base64
 import json
 import re
-import struct
 import time
 import urllib.parse
-import zlib
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
 import support
@@ -103,18 +102,6 @@ def first_line(file_name):
 def thread_hash(thread_id):
     # The same characters encodeURIComponent leaves as they are.
     return "#thread=" + urllib.parse.quote(thread_id, safe="!'()*")
-
-
-def png(width, height):
-    """A grey PNG image of the given size."""
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    # Each row starts with its filter type, none.
-    rows = (b"\x00" + b"\x80" * width) * height
-    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
 def answer_with_one_pixel(requested):
@@ -897,11 +884,9 @@ class LoadImagesTests(ReadingTestCase):
 
 
 class FrameHeightTests(ReadingTestCase):
-    def assert_each_frame_fits_its_email(self, subject):
-        """Each frame shows all of its document, and to within a pixel no more than its email: a
-        document's scrollHeight is never less than its frame's height, so the root element's
-        own height is the email's."""
-        heights = self.page.evaluate(
+    def frame_heights(self):
+        """Each email frame's height, its document's and its email's, two animation frames from now."""
+        return self.page.evaluate(
             """async (selector) => {
                 // Two frames, for the frames' resize observers to have run.
                 for (let frames = 0; frames < 2; frames += 1) {
@@ -915,6 +900,38 @@ class FrameHeightTests(ReadingTestCase):
             }""",
             support.FRAMES,
         )
+
+    def wait_until_each_frame_is_as_tall_as_its_document(self, subject):
+        """Waits until each email frame's own images have their src, as none still has the page's
+        data-mm-cid or data-mm-part marker, and every image with a src is complete; then until
+        each frame is at least as tall as its document. A frame that never is fails as the
+        measurement would, with subject and both heights. The emails opened name no cid their
+        parts lack."""
+        self.page.wait_for_function(
+            """(selector) => [...document.querySelectorAll(selector)].every((frame) => {
+                const doc = frame.contentDocument;
+                return !doc.querySelector("img[data-mm-cid], img[data-mm-part]") &&
+                    [...doc.querySelectorAll("img[src]")].every((image) => image.complete);
+            })""",
+            arg=support.FRAMES,
+        )
+        try:
+            self.page.wait_for_function(
+                """(selector) => [...document.querySelectorAll(selector)].every((frame) =>
+                    frame.getBoundingClientRect().height >= frame.contentDocument.documentElement.scrollHeight)""",
+                arg=support.FRAMES,
+            )
+        except PlaywrightTimeoutError:
+            for height in self.frame_heights():
+                self.assertGreaterEqual(height["frame"], height["document"], subject)
+            raise
+
+    def assert_each_frame_fits_its_email(self, subject):
+        """Each frame shows all of its document, and to within a pixel no more than its email: a
+        document's scrollHeight is never less than its frame's height, so the root element's
+        own height is the email's."""
+        self.wait_until_each_frame_is_as_tall_as_its_document(subject)
+        heights = self.frame_heights()
         self.assertNotEqual(heights, [], subject)
         for height in heights:
             self.assertGreater(height["document"], 0, subject)
@@ -938,7 +955,7 @@ class FrameHeightTests(ReadingTestCase):
 
     def test_a_frame_grows_when_a_loaded_image_makes_its_email_taller(self):
         page = self.page
-        page.route(BANNER, lambda route: route.fulfill(status=200, content_type="image/png", body=png(600, 150)))
+        page.route(BANNER, lambda route: route.fulfill(status=200, content_type="image/png", body=support.png(600, 150)))
         open_room_booking_as(page, f'<p>Before the banner</p><img src="{BANNER}" alt=""><p id="end">After the banner</p>')
 
         page.locator(".mm-load-images").click()

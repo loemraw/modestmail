@@ -51,21 +51,30 @@ export async function fetchThread(request, threadId) {
 
 /**
  * @typedef {Object} BodyPart
- * @property {"html"|"text"} kind
- * @property {string} value
- * @property {boolean} truncated Whether the server cut the value short.
+ * @property {"html"|"text"|"image"} kind
+ * @property {string} [value] An HTML or text part's text.
+ * @property {boolean} [truncated] Whether the server cut an HTML or text part's value short.
+ * @property {string} [partId] An image's part id.
+ * @property {string} [name] An image's file name, or "" when it has none.
  */
 
 /**
- * The parts of an email's body that can be shown as text or HTML, in htmlBody order. Parts of
- * other types, such as images, and parts without a body value are left out.
+ * The parts of an email's body that can be shown, in htmlBody order: those imagePartIds names as
+ * images, and the others as text or HTML. Parts of other types, such as images imagePartIds
+ * doesn't name, and parts without a body value are left out.
  *
  * @param {Object} email With htmlBody and bodyValues.
+ * @param {Object} [options]
+ * @param {Set<string>} [options.imagePartIds] The part ids of the body's parts shown as images.
  * @returns {BodyPart[]}
  */
-export function bodyParts(email) {
+export function bodyParts(email, { imagePartIds = new Set() } = {}) {
   const parts = [];
   for (const part of email.htmlBody ?? []) {
+    if (imagePartIds.has(part.partId)) {
+      parts.push({ kind: "image", partId: part.partId, name: part.name ?? "" });
+      continue;
+    }
     const bodyValue = email.bodyValues?.[part.partId];
     const type = (part.type ?? "").toLowerCase();
     if (!bodyValue || (type !== "text/html" && type !== "text/plain")) {

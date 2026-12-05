@@ -127,6 +127,32 @@ export function fillUrlTemplate(template, values, baseUrl) {
 }
 
 /**
+ * Downloads a blob, sending the site's cookies.
+ *
+ * @param {Object} options
+ * @param {typeof fetch} options.fetch
+ * @param {string} options.url The blob's download URL, filled in from the session's downloadUrl.
+ * @returns {Promise<Uint8Array>} The blob's bytes.
+ * @throws {RequestRefused} The server answered 401 or 403.
+ * @throws {Error} The server can't be reached, or answered with another HTTP error.
+ */
+export async function fetchBlob({ fetch, url }) {
+  let response;
+  try {
+    response = await fetch(url);
+  } catch (error) {
+    throw unreachable(url, error);
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new RequestRefused("The mail server refused the request.");
+  }
+  if (!response.ok) {
+    throw new Error(`${url} answered HTTP ${response.status}.`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
  * Creates the function that sends JMAP method calls.
  *
  * @param {Object} options
