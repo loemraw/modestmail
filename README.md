@@ -118,3 +118,7 @@ python3 tests/e2e/run.py
 Each run starts a Stalwart of its own and removes it afterwards; `--keep` leaves it running on
 `127.0.0.1:28081`. Other arguments go to `unittest`, such as `test_starting` to run one file. A
 failing test leaves a screenshot in `tests/e2e/output/`.
+
+GitHub Actions runs the unit tests, a syntax check of every script and the end-to-end tests on
+every pull request and every push to `main`. When the end-to-end tests fail, the run keeps
+`tests/e2e/output/` as an artifact named `e2e-output`.
