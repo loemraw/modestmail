@@ -5,7 +5,10 @@ import {
   bodyParts,
   buildSeenCall,
   emailToMarkUnread,
+  fetchEmails,
   fetchThread,
+  fetchThreadEmailIds,
+  planThreadUpdate,
   formatAddress,
   formatAddressList,
   formatEmailDate,
@@ -87,6 +90,113 @@ test("fetchThread keeps the thread's order of emails and skips an id with no ema
   const thread = await fetchThread(request, "t1");
   assert.equal(thread.id, "t1");
   assert.deepEqual(thread.emails, [email("e1"), email("e2"), email("e3")]);
+});
+
+test("fetchThreadEmailIds asks only for the thread", async () => {
+  const { request, calls } = fakeRequest({ thread: { list: [], notFound: ["t1"] } });
+  await fetchThreadEmailIds(request, "t1");
+  assert.deepEqual(calls, [[["Thread/get", { ids: ["t1"] }, "thread"]]]);
+});
+
+test("fetchThreadEmailIds returns the thread's email ids in its order", async () => {
+  const { request } = fakeRequest({ thread: { list: [{ id: "t1", emailIds: ["e1", "e3", "e2"] }], notFound: [] } });
+  assert.deepEqual(await fetchThreadEmailIds(request, "t1"), ["e1", "e3", "e2"]);
+});
+
+test("fetchThreadEmailIds returns null when the server has no such thread", async () => {
+  const { request } = fakeRequest({ thread: { list: [], notFound: ["t1"] } });
+  assert.equal(await fetchThreadEmailIds(request, "t1"), null);
+});
+
+test("fetchEmails asks for the emails with what fetchThread asks for of each", async () => {
+  const { request, calls } = fakeRequest({ emails: { list: [], notFound: ["e1", "e2"] } });
+  await fetchEmails(request, ["e1", "e2"]);
+  assert.deepEqual(calls, [
+    [
+      [
+        "Email/get",
+        {
+          ids: ["e1", "e2"],
+          properties: [
+            "id",
+            "threadId",
+            "mailboxIds",
+            "keywords",
+            "messageId",
+            "references",
+            "from",
+            "to",
+            "cc",
+            "replyTo",
+            "subject",
+            "receivedAt",
+            "htmlBody",
+            "bodyValues",
+            "attachments",
+          ],
+          fetchHTMLBodyValues: true,
+          maxBodyValueBytes: 1048576,
+          bodyProperties: ["partId", "blobId", "type", "charset", "cid", "name", "disposition", "size"],
+        },
+        "emails",
+      ],
+    ],
+  ]);
+});
+
+test("fetchEmails returns the emails in the order asked for and leaves out those the server didn't return", async () => {
+  const { request } = fakeRequest({ emails: { list: [email("e3"), email("e1")], notFound: ["gone"] } });
+  assert.deepEqual(await fetchEmails(request, ["e1", "gone", "e3"]), [email("e1"), email("e3")]);
+});
+
+test("planThreadUpdate adds a new email at the end", () => {
+  assert.deepEqual(planThreadUpdate(["e1", "e2"], ["e1", "e2", "e3"]), { remove: [], insert: [{ id: "e3", beforeId: null }] });
+});
+
+test("planThreadUpdate puts a new email in the middle before the shown email that follows it", () => {
+  assert.deepEqual(planThreadUpdate(["e1", "e3"], ["e1", "e2", "e3"]), { remove: [], insert: [{ id: "e2", beforeId: "e3" }] });
+});
+
+test("planThreadUpdate puts a new first email before the shown first email", () => {
+  assert.deepEqual(planThreadUpdate(["e2", "e3"], ["e1", "e2", "e3"]), { remove: [], insert: [{ id: "e1", beforeId: "e2" }] });
+});
+
+test("planThreadUpdate places several new emails in the thread's order", () => {
+  assert.deepEqual(planThreadUpdate(["e2", "e4"], ["e1", "e2", "e3", "e4", "e5"]), {
+    remove: [],
+    insert: [
+      { id: "e1", beforeId: "e2" },
+      { id: "e3", beforeId: "e4" },
+      { id: "e5", beforeId: null },
+    ],
+  });
+});
+
+test("planThreadUpdate removes an email the thread no longer has", () => {
+  assert.deepEqual(planThreadUpdate(["e1", "e2", "e3"], ["e1", "e3"]), { remove: ["e2"], insert: [] });
+});
+
+test("planThreadUpdate removes a replaced draft and adds its replacement", () => {
+  assert.deepEqual(planThreadUpdate(["e1", "draft1", "e2"], ["e1", "e2", "draft2"]), {
+    remove: ["draft1"],
+    insert: [{ id: "draft2", beforeId: null }],
+  });
+});
+
+test("planThreadUpdate places a new email before a shown one that stays, not one that goes", () => {
+  assert.deepEqual(planThreadUpdate(["e1", "gone", "e3"], ["e1", "new", "e3"]), {
+    remove: ["gone"],
+    insert: [{ id: "new", beforeId: "e3" }],
+  });
+});
+
+test("planThreadUpdate plans nothing when the thread hasn't changed", () => {
+  assert.deepEqual(planThreadUpdate(["e1", "e2"], ["e1", "e2"]), { remove: [], insert: [] });
+});
+
+test("planThreadUpdate returns null when the emails that stay are in another order", () => {
+  assert.equal(planThreadUpdate(["e1", "e2", "e3"], ["e2", "e1", "e3"]), null);
+  assert.equal(planThreadUpdate(["e1", "e2", "e3"], ["e3", "new", "e1"]), null);
 });
 
 test("bodyParts returns the HTML and text parts in htmlBody order, with whether each was truncated", () => {

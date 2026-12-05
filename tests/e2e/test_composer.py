@@ -229,12 +229,11 @@ class ComposerTests(support.PageTestCase):
         posts, _ = self.intercept_api()
         self.open_composer()
         self.write(support.USER, subject)
-        posted_before = len(posts)
 
         self.field("subject").press("Enter")
 
         self.page.wait_for_timeout(500)
-        self.assertEqual(len(posts), posted_before)
+        self.assert_nothing_created(posts)
         expect(self.composer()).to_be_visible()
         self.assertEqual(self.page_errors, [])
 

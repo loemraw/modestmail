@@ -26,6 +26,12 @@ const SIZE_UNITS = [
   ["megabyte", 1000 ** 2],
   ["kilobyte", 1000],
 ];
+const EMAIL_GET_ARGUMENTS = {
+  properties: EMAIL_PROPERTIES,
+  fetchHTMLBodyValues: true,
+  maxBodyValueBytes: MAX_BODY_VALUE_BYTES,
+  bodyProperties: BODY_PROPERTIES,
+};
 
 /**
  * @typedef {Object} Thread
@@ -45,13 +51,7 @@ export async function fetchThread(request, threadId) {
     ["Thread/get", { ids: [threadId] }, "thread"],
     [
       "Email/get",
-      {
-        "#ids": { resultOf: "thread", name: "Thread/get", path: "/list/*/emailIds" },
-        properties: EMAIL_PROPERTIES,
-        fetchHTMLBodyValues: true,
-        maxBodyValueBytes: MAX_BODY_VALUE_BYTES,
-        bodyProperties: BODY_PROPERTIES,
-      },
+      { "#ids": { resultOf: "thread", name: "Thread/get", path: "/list/*/emailIds" }, ...EMAIL_GET_ARGUMENTS },
       "emails",
     ],
   ]);
@@ -59,11 +59,71 @@ export async function fetchThread(request, threadId) {
   if (!found) {
     return null;
   }
-  const emailsById = new Map(emails.list.map((email) => [email.id, email]));
-  return {
-    id: found.id,
-    emails: found.emailIds.filter((id) => emailsById.has(id)).map((id) => emailsById.get(id)),
-  };
+  return { id: found.id, emails: inOrder(found.emailIds, emails.list) };
+}
+
+/**
+ * Fetches the ids of a thread's emails, oldest first, whatever mailbox each is in.
+ *
+ * @param {(methodCalls: Array) => Promise<Object>} request
+ * @param {string} threadId
+ * @returns {Promise<string[]|null>} null when the server has no such thread.
+ */
+export async function fetchThreadEmailIds(request, threadId) {
+  const { thread } = await request([["Thread/get", { ids: [threadId] }, "thread"]]);
+  const found = thread.list.find((candidate) => candidate.id === threadId);
+  return found ? found.emailIds : null;
+}
+
+/**
+ * Fetches emails with what fetchThread fetches of each.
+ *
+ * @param {(methodCalls: Array) => Promise<Object>} request
+ * @param {string[]} ids
+ * @returns {Promise<Object[]>} The emails as Email/get returns them, in the order of ids, without
+ *   any the server didn't return.
+ */
+export async function fetchEmails(request, ids) {
+  const { emails } = await request([["Email/get", { ids, ...EMAIL_GET_ARGUMENTS }, "emails"]]);
+  return inOrder(ids, emails.list);
+}
+
+function inOrder(ids, emails) {
+  const emailsById = new Map(emails.map((email) => [email.id, email]));
+  return ids.filter((id) => emailsById.has(id)).map((id) => emailsById.get(id));
+}
+
+/**
+ * @typedef {Object} ThreadUpdate
+ * @property {string[]} remove The ids of shown emails the thread no longer has.
+ * @property {Array<{id: string, beforeId: string|null}>} insert The ids of the thread's new emails,
+ *   in its order, each with the id of the shown email it goes before, or null to go at the end.
+ */
+
+/**
+ * Plans how a shown thread becomes the thread as it is now without moving any email that stays:
+ * which emails to remove, and where each new one goes.
+ *
+ * @param {string[]} shownIds The ids of the emails shown, in their order.
+ * @param {string[]} newIds The ids of the thread's emails now, in its order.
+ * @returns {ThreadUpdate|null} null when the emails that stay are in another order now.
+ */
+export function planThreadUpdate(shownIds, newIds) {
+  const shown = new Set(shownIds);
+  const now = new Set(newIds);
+  const keptInShownOrder = shownIds.filter((id) => now.has(id));
+  const keptInNewOrder = newIds.filter((id) => shown.has(id));
+  if (keptInShownOrder.some((id, index) => id !== keptInNewOrder[index])) {
+    return null;
+  }
+  const insert = [];
+  newIds.forEach((id, index) => {
+    if (!shown.has(id)) {
+      const beforeId = newIds.slice(index + 1).find((later) => shown.has(later)) ?? null;
+      insert.push({ id, beforeId });
+    }
+  });
+  return { remove: shownIds.filter((id) => !now.has(id)), insert };
 }
 
 /**

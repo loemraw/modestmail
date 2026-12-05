@@ -1190,6 +1190,7 @@ class KeyOwningPluginTests(CommandBarTestCase):
             else:
                 route.fallback()
 
+        support.turn_off_live_updates(self.page)
         support.open_inbox(self.page)
         self.page.route(support.JMAP_API, record_and_stop_sending)
         self.page.locator(".mm-compose").click()
