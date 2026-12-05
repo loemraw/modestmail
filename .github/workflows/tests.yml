@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: 26
 
+      - name: Vendored files match their pinned releases
+        run: python3 scripts/vendor.py && test -z "$(git status --porcelain -- web/vendor)"
+
       - name: Unit tests
         run: node --test "tests/unit/*.test.mjs"
 

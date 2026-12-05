@@ -57,7 +57,7 @@
     padding: 0;
   }
 
-  .mm-item {
+  .mm-row {
     display: grid;
     grid-template-columns: minmax(0, max-content) auto 1fr auto;
     grid-template-areas:
@@ -95,14 +95,31 @@
     text-overflow: ellipsis;
   }
 
-  /* ---------- Narrow screens: the list alone ---------- */
+  /* ---------- The reader ---------- */
+
+  .mm-email-body {
+    display: block;
+    width: 100%;
+  }
+
+  /* ---------- Narrow screens: the list, or the open thread ---------- */
 
   @media (max-width: 48rem) {
     .mm-main {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .mm-reader {
+    .mm-app:not(.is-reading) .mm-reader {
+      display: none !important;
+    }
+
+    .mm-app.is-reading .mm-list-pane {
+      display: none !important;
+    }
+  }
+
+  @media (min-width: 48.0625rem) {
+    .mm-back {
       display: none !important;
     }
   }

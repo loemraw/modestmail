@@ -1,0 +1,124 @@
+// One thread: what to ask the server for, the parts of each email's body, how its addresses and
+// dates read, and the address of the page that opens it.
+
+const EMAIL_PROPERTIES = ["id", "threadId", "from", "to", "cc", "subject", "receivedAt", "htmlBody", "bodyValues"];
+const BODY_PROPERTIES = ["partId", "blobId", "type", "charset", "cid", "name", "disposition"];
+const MAX_BODY_VALUE_BYTES = 1048576;
+
+/**
+ * @typedef {Object} Thread
+ * @property {string} id
+ * @property {Object[]} emails The thread's emails as Email/get returns them, oldest first.
+ */
+
+/**
+ * Fetches a thread with every one of its emails, whatever mailbox each is in.
+ *
+ * @param {(methodCalls: Array) => Promise<Object>} request
+ * @param {string} threadId
+ * @returns {Promise<Thread|null>} null when the server has no such thread.
+ */
+export async function fetchThread(request, threadId) {
+  const { thread, emails } = await request([
+    ["Thread/get", { ids: [threadId] }, "thread"],
+    [
+      "Email/get",
+      {
+        "#ids": { resultOf: "thread", name: "Thread/get", path: "/list/*/emailIds" },
+        properties: EMAIL_PROPERTIES,
+        fetchHTMLBodyValues: true,
+        maxBodyValueBytes: MAX_BODY_VALUE_BYTES,
+        bodyProperties: BODY_PROPERTIES,
+      },
+      "emails",
+    ],
+  ]);
+  const found = thread.list.find((candidate) => candidate.id === threadId);
+  if (!found) {
+    return null;
+  }
+  const emailsById = new Map(emails.list.map((email) => [email.id, email]));
+  return {
+    id: found.id,
+    emails: found.emailIds.filter((id) => emailsById.has(id)).map((id) => emailsById.get(id)),
+  };
+}
+
+/**
+ * @typedef {Object} BodyPart
+ * @property {"html"|"text"} kind
+ * @property {string} value
+ * @property {boolean} truncated Whether the server cut the value short.
+ */
+
+/**
+ * The parts of an email's body that can be shown as text or HTML, in htmlBody order. Parts of
+ * other types, such as images, and parts without a body value are left out.
+ *
+ * @param {Object} email With htmlBody and bodyValues.
+ * @returns {BodyPart[]}
+ */
+export function bodyParts(email) {
+  const parts = [];
+  for (const part of email.htmlBody ?? []) {
+    const bodyValue = email.bodyValues?.[part.partId];
+    const type = (part.type ?? "").toLowerCase();
+    if (!bodyValue || (type !== "text/html" && type !== "text/plain")) {
+      continue;
+    }
+    parts.push({ kind: type === "text/html" ? "html" : "text", value: bodyValue.value, truncated: bodyValue.isTruncated === true });
+  }
+  return parts;
+}
+
+/**
+ * Writes an address as "Name <email>", or just the email when it has no name.
+ *
+ * @param {{name?: string|null, email: string}} address
+ * @returns {string}
+ */
+export function formatAddress({ name, email }) {
+  return name ? `${name} <${email}>` : email;
+}
+
+/**
+ * Writes a list of addresses separated by commas.
+ *
+ * @param {Array<{name?: string|null, email: string}>|null|undefined} list
+ * @returns {string} "" for a missing or empty list.
+ */
+export function formatAddressList(list) {
+  return (list ?? []).map(formatAddress).join(", ");
+}
+
+/**
+ * Formats when an email arrived for the reader: the date and the time.
+ *
+ * @param {string} iso
+ * @param {Object} [options]
+ * @param {string} [options.locale] The browser's by default.
+ * @returns {string}
+ */
+export function formatEmailDate(iso, { locale } = {}) {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+}
+
+/**
+ * The id of the thread a page address's hash names.
+ *
+ * @param {string} hash Such as location.hash: "" or a string starting with "#".
+ * @returns {string|null} null when the hash names no thread.
+ */
+export function threadIdFromHash(hash) {
+  return new URLSearchParams(hash.slice(1)).get("thread") || null;
+}
+
+/**
+ * The hash of the page address that opens a thread.
+ *
+ * @param {string} id
+ * @returns {string}
+ */
+export function threadHash(id) {
+  return "#thread=" + encodeURIComponent(id);
+}

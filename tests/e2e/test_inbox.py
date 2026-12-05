@@ -11,25 +11,10 @@ PAGE = 5
 
 
 def assert_rows_line_up_with_the_pane(test, page):
-    item = page.locator(".mm-item").first.bounding_box()
+    row = page.locator(".mm-row").first.bounding_box()
     pane = page.locator(".mm-list-pane")
-    test.assertEqual(item["x"], pane.bounding_box()["x"])
-    test.assertEqual(item["width"], pane.evaluate("e => e.clientWidth"))
-
-
-def page_colour(page, variable):
-    """The colour a CSS variable resolves to on the page, as getComputedStyle writes colours."""
-    return page.evaluate(
-        """(variable) => {
-            const probe = document.createElement("span");
-            probe.style.color = `var(${variable})`;
-            document.body.append(probe);
-            const colour = getComputedStyle(probe).color;
-            probe.remove();
-            return colour;
-        }""",
-        variable,
-    )
+    test.assertEqual(row["x"], pane.bounding_box()["x"])
+    test.assertEqual(row["width"], pane.evaluate("e => e.clientWidth"))
 
 
 class InboxTests(support.PageTestCase):
@@ -45,7 +30,7 @@ class InboxTests(support.PageTestCase):
     def test_unread_threads_are_bold_and_read_threads_muted(self):
         support.open_inbox(self.page)
 
-        text, muted = page_colour(self.page, "--text"), page_colour(self.page, "--muted")
+        text, muted = support.page_colour(self.page, "--text"), support.page_colour(self.page, "--muted")
         self.assertNotEqual(text, muted)
         items = self.page.locator(".mm-item")
         for index, row in enumerate(support.inbox_rows()):
@@ -70,8 +55,9 @@ class InboxTests(support.PageTestCase):
                 gap = count.bounding_box()["x"] - (sender["x"] + sender["width"])
                 self.assertLessEqual(gap, 16)
                 date = item.locator(".mm-row-date").bounding_box()
-                box = item.bounding_box()
-                padding = float(item.evaluate("e => parseFloat(getComputedStyle(e).paddingRight)"))
+                link = item.locator(".mm-row")
+                box = link.bounding_box()
+                padding = float(link.evaluate("e => parseFloat(getComputedStyle(e).paddingRight)"))
                 self.assertAlmostEqual(date["x"] + date["width"], box["x"] + box["width"] - padding, delta=1)
             else:
                 expect(count).to_have_count(0)

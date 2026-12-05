@@ -1,12 +1,17 @@
-// The boot sequence: config, then themes, then the JMAP session, then the app's frame and the Inbox.
-// When the page can't start, a screen says why.
+// The boot sequence: config, then themes, then the JMAP session, then the app's frame and the Inbox,
+// then the thread the address names. When the page can't start, a screen says why.
 
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
+import { showEmail } from "./email-frame.js";
 import { createRequester, fetchSession, RequestRefused } from "./jmap.js";
+import { bodyParts, fetchThread, formatAddressList, formatEmailDate, threadHash, threadIdFromHash } from "./thread.js";
 import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE } from "./threads.js";
 
 const root = document.getElementById("app");
+
+let openThreadId = null;
+let readerTurn = 0;
 
 function showScreen({ title, message, label, action }) {
   root.replaceChildren(
@@ -73,14 +78,20 @@ function listPane() {
 }
 
 function buildRow(row) {
+  const selected = row.threadId === openThreadId;
+  const classes = ["mm-item", row.unread && "is-unread", selected && "is-selected"].filter(Boolean);
   return h(
     "li",
-    { class: row.unread ? "mm-item is-unread" : "mm-item", "data-thread-id": row.threadId },
-    h("span", { class: "mm-row-from" }, row.from),
-    row.count > 1 && h("span", { class: "mm-row-count" }, String(row.count)),
-    h("time", { class: "mm-row-date", datetime: row.receivedAt }, formatRowDate(row.receivedAt)),
-    h("span", { class: "mm-row-subject" }, row.subject),
-    h("span", { class: "mm-row-preview" }, row.preview),
+    { class: classes.join(" "), "data-thread-id": row.threadId },
+    h(
+      "a",
+      { class: "mm-row", href: threadHash(row.threadId), "aria-current": selected && "true" },
+      h("span", { class: "mm-row-from" }, row.from),
+      row.count > 1 && h("span", { class: "mm-row-count" }, String(row.count)),
+      h("time", { class: "mm-row-date", datetime: row.receivedAt }, formatRowDate(row.receivedAt)),
+      h("span", { class: "mm-row-subject" }, row.subject),
+      h("span", { class: "mm-row-preview" }, row.preview),
+    ),
   );
 }
 
@@ -146,6 +157,156 @@ async function showInbox(request, maxObjectsInGet) {
     showList({ request, mailboxId, maxObjectsInGet }, page, limit);
   } catch (error) {
     showConnectionProblem(error);
+    return;
+  }
+  const followHash = () => showThreadFromHash(request);
+  window.addEventListener("hashchange", followHash);
+  followHash();
+}
+
+function reader() {
+  return root.querySelector(".mm-reader");
+}
+
+function markOpenThread() {
+  for (const item of root.querySelectorAll(".mm-item")) {
+    const selected = item.dataset.threadId === openThreadId;
+    item.classList.toggle("is-selected", selected);
+    const link = item.querySelector(".mm-row");
+    if (selected) {
+      link.setAttribute("aria-current", "true");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+}
+
+// While a thread is open, the reader starts with the link back to the list.
+function showInReader(content) {
+  reader().replaceChildren(h("a", { class: "mm-back", href: "#" }, "Inbox"), content);
+}
+
+function showReaderNote(text) {
+  showInReader(h("p", { class: "mm-reader-note" }, text));
+}
+
+function buildEmail(email) {
+  const shown = showEmail(email);
+  const sender = email.from?.[0];
+  const truncated = bodyParts(email).some((part) => part.truncated);
+  const loadImagesButton =
+    shown.hasWebImages &&
+    h(
+      "button",
+      {
+        type: "button",
+        class: "mm-load-images",
+        onClick: () => {
+          shown.loadImages();
+          loadImagesButton.remove();
+        },
+      },
+      "Load images",
+    );
+  return h(
+    "section",
+    { class: "mm-email", "data-email-id": email.id },
+    h(
+      "header",
+      { class: "mm-email-header" },
+      h(
+        "p",
+        { class: "mm-email-from" },
+        h("span", { class: "mm-email-name" }, sender?.name || sender?.email || "Unknown sender"),
+        sender?.name ? [" ", h("span", { class: "mm-email-address" }, sender.email)] : null,
+      ),
+      h("time", { class: "mm-email-date", datetime: email.receivedAt }, formatEmailDate(email.receivedAt)),
+      email.to?.length > 0 && h("p", { class: "mm-email-to" }, `To: ${formatAddressList(email.to)}`),
+      email.cc?.length > 0 && h("p", { class: "mm-email-cc" }, `Cc: ${formatAddressList(email.cc)}`),
+    ),
+    truncated && h("p", { class: "mm-email-truncated" }, "This email is too long to show in full."),
+    loadImagesButton,
+    shown.element,
+  );
+}
+
+function buildEmailOrProblem(email) {
+  try {
+    return buildEmail(email);
+  } catch (error) {
+    return h(
+      "section",
+      { class: "mm-email", "data-email-id": email.id },
+      h("p", { class: "mm-email-problem" }, `Couldn't show this email: ${error.message}`),
+    );
+  }
+}
+
+function buildThread(thread) {
+  return h(
+    "article",
+    { class: "mm-thread" },
+    h(
+      "header",
+      { class: "mm-thread-header" },
+      h("h2", { class: "mm-thread-subject" }, thread.emails[0]?.subject || "(no subject)"),
+    ),
+    thread.emails.map(buildEmailOrProblem),
+  );
+}
+
+// Whether what was fetched on a turn may still be shown: no other thread has been opened or
+// closed since, and no screen has taken the app's place.
+function isCurrent(turn) {
+  return turn === readerTurn && reader() !== null;
+}
+
+async function openThread(request, threadId) {
+  const turn = ++readerTurn;
+  openThreadId = threadId;
+  root.querySelector(".mm-app").classList.add("is-reading");
+  markOpenThread();
+  showReaderNote("Loading…");
+  try {
+    const thread = await fetchThread(request, threadId);
+    if (!isCurrent(turn)) {
+      return;
+    }
+    if (thread === null) {
+      showReaderNote("This thread no longer exists.");
+      return;
+    }
+    showInReader(buildThread(thread));
+  } catch (error) {
+    if (!isCurrent(turn)) {
+      return;
+    }
+    if (error instanceof RequestRefused) {
+      showConnectionProblem(error);
+      return;
+    }
+    showReaderNote(`Couldn't open this thread: ${error.message}`);
+  }
+}
+
+function closeThread() {
+  readerTurn += 1;
+  openThreadId = null;
+  root.querySelector(".mm-app").classList.remove("is-reading");
+  markOpenThread();
+  reader().replaceChildren();
+}
+
+function showThreadFromHash(request) {
+  // A screen saying the page can't go on may have taken the app's place.
+  if (!reader()) {
+    return;
+  }
+  const threadId = threadIdFromHash(location.hash);
+  if (threadId === null) {
+    closeThread();
+  } else {
+    openThread(request, threadId);
   }
 }
 
