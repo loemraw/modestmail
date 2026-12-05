@@ -106,6 +106,43 @@ test("bodyParts skips a part without a body value", () => {
   assert.deepEqual(parts, [{ kind: "text", value: "Only this", truncated: false }]);
 });
 
+test("bodyParts puts each image imagePartIds names in its place among the text parts, with its part id and name", () => {
+  const parts = bodyParts(
+    {
+      htmlBody: [
+        { partId: "1", type: "text/plain" },
+        { partId: "2", type: "image/png", name: "photo.png" },
+        { partId: "3", type: "text/plain" },
+        { partId: "4", type: "image/jpeg", name: null },
+        { partId: "5", type: "image/gif", name: "left-out.gif" },
+      ],
+      bodyValues: {
+        1: { value: "Before", isTruncated: false },
+        3: { value: "After", isTruncated: false },
+      },
+    },
+    { imagePartIds: new Set(["2", "4"]) },
+  );
+  assert.deepEqual(parts, [
+    { kind: "text", value: "Before", truncated: false },
+    { kind: "image", partId: "2", name: "photo.png" },
+    { kind: "text", value: "After", truncated: false },
+    { kind: "image", partId: "4", name: "" },
+  ]);
+});
+
+test("bodyParts leaves images out without imagePartIds", () => {
+  const email = {
+    htmlBody: [
+      { partId: "1", type: "text/plain" },
+      { partId: "2", type: "image/png", name: "photo.png" },
+    ],
+    bodyValues: { 1: { value: "Hi", isTruncated: false } },
+  };
+  assert.deepEqual(bodyParts(email), [{ kind: "text", value: "Hi", truncated: false }]);
+  assert.deepEqual(bodyParts(email, {}), [{ kind: "text", value: "Hi", truncated: false }]);
+});
+
 test("bodyParts returns nothing for an email without htmlBody", () => {
   assert.deepEqual(bodyParts({}), []);
 });

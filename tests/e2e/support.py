@@ -7,9 +7,11 @@ import email.policy
 import json
 import os
 import re
+import struct
 import sys
 import time
 import unittest
+import zlib
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -261,8 +263,49 @@ def destroy_emails_with_subject(subject):
     """Destroys every email of the test account with subject, so the other tests find only the seed."""
     ids = [message["id"] for message in emails_with_subject(subject)]
     if ids:
-        client = mail_client()
-        client.call("Email/set", {"accountId": client.account_id, "destroy": ids})
+        destroy_emails(ids)
+
+
+def destroy_emails(ids):
+    client = mail_client()
+    client.call("Email/set", {"accountId": client.account_id, "destroy": ids})
+
+
+def import_email(raw):
+    """Imports raw, an RFC 5322 message as bytes, into the test account's Inbox. Returns its id."""
+    client = mail_client()
+    blob_id = client.upload(raw, "message/rfc822")
+    to_import = {"blobId": blob_id, "mailboxIds": {mailbox_ids()["inbox"]: True}}
+    created = client.call("Email/import", {"accountId": client.account_id, "emails": {"email": to_import}})["created"]
+    return created["email"]["id"]
+
+
+def email_parts(email_id):
+    """The parts of the test account's email in its htmlBody, then in its attachments, each with its
+    partId, blobId, type, name, cid and size."""
+    client = mail_client()
+    found = client.call(
+        "Email/get",
+        {
+            "accountId": client.account_id,
+            "ids": [email_id],
+            "properties": ["htmlBody", "attachments"],
+            "bodyProperties": ["partId", "blobId", "type", "name", "cid", "size"],
+        },
+    )["list"][0]
+    return found["htmlBody"] + found["attachments"]
+
+
+def png(width, height):
+    """A grey PNG image of the given size."""
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    # Each row starts with its filter type, none.
+    rows = (b"\x00" + b"\x80" * width) * height
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
 def loaded_stylesheets(page):

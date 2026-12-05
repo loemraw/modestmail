@@ -192,8 +192,10 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-load-images`: the Load remote content button, which shows the email again with its images
   from the web; only an email with such images has it, and pressing it removes it.
 - `.mm-email-body`: the frame the email is shown in.
-- `.mm-attachments`: the list of the email's attachments, after its frame, in the order the
-  server gives them; only an email with attachments has it.
+- `.mm-attachments`: the list of the email's files that its frame doesn't show, after the frame:
+  first any media in its body that can't be shown in place, then its attachments in the order
+  the server gives them. Images the frame shows are left out, and so is a part the server lists
+  both in the body and as an attachment. Only an email with such files has it.
 - `.mm-attachment`: one attachment in the list. It holds one `.mm-attachment-link`.
 - `.mm-attachment-link`: a link that downloads the attachment, holding the two parts below. A
   link without `href` means the server gave no download address, and it downloads nothing.

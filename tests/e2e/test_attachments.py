@@ -1,4 +1,5 @@
-"""Each email's attachments, listed under its frame as links that download them."""
+"""Each email's attachments, listed under its frame as links that download them. The images an
+email shows in its frame aren't listed; without a download URL, nothing is shown that way."""
 
 import json
 import re
@@ -10,10 +11,11 @@ import support
 WORKSHOP = support.seed_subject("08-workshop-recap.eml")
 SHARED_PHOTOS = support.seed_subject("30-shared-photos.eml")
 LUNCH = support.seed_subject("02-lunch-tomorrow.eml")
-# As Stalwart lists them: first the chart the email shows by cid:, which has no file name.
+# Without a download URL, as Stalwart lists them: first the chart the email shows by cid:, which
+# has no file name.
 WORKSHOP_NAMES = ["Attachment", "notes.txt"]
 WORKSHOP_SIZES = ["82 bytes", "194 bytes"]
-# As Stalwart lists them, in an order that is neither by name nor by size.
+# Without a download URL, as Stalwart lists them, in an order that is neither by name nor by size.
 SHARED_PHOTOS_NAMES = ["Attachment", "snapshot.jpg", "route.svg", "album.html"]
 SHARED_PHOTOS_SIZES = ["82 bytes", "303 bytes", "143 bytes", "82 bytes"]
 LONG_NAME = "Quarterly_Financial_Report_Q4_2026_FINAL_version_3.pdf"
@@ -59,6 +61,18 @@ def rename_attachments(page, new_names):
     page.route(support.JMAP_API, edit)
 
 
+def remove_download_url(page):
+    """Leaves downloadUrl out of the session the page gets."""
+
+    def edit(route):
+        response = route.fetch()
+        session = response.json()
+        del session["downloadUrl"]
+        route.fulfill(response=response, body=json.dumps(session))
+
+    page.route("**/.well-known/jmap", edit)
+
+
 class AttachmentTestCase(support.PageTestCase):
     """Every test also checks that the page raised no errors."""
 
@@ -71,21 +85,31 @@ class AttachmentTestCase(support.PageTestCase):
 
 
 class AttachmentTests(AttachmentTestCase):
-    def test_the_workshop_email_lists_notes_txt_and_its_cid_chart_with_their_sizes(self):
+    def test_the_workshop_email_lists_notes_txt_with_its_size_and_not_the_chart_it_shows_by_cid(self):
         self.open_thread(WORKSHOP)
 
         attachments = self.page.locator(".mm-email-body + ul.mm-attachments")
         expect(attachments).to_have_attribute("aria-label", "Attachments")
         links = attachments.locator("li.mm-attachment > a.mm-attachment-link")
-        expect(links.locator(".mm-attachment-name")).to_have_text(WORKSHOP_NAMES)
-        expect(links.locator(".mm-attachment-size")).to_have_text(WORKSHOP_SIZES)
-        expect(links).to_have_text([f"{name} {size}" for name, size in zip(WORKSHOP_NAMES, WORKSHOP_SIZES)])
+        expect(links.locator(".mm-attachment-name")).to_have_text(["notes.txt"])
+        expect(links.locator(".mm-attachment-size")).to_have_text(["194 bytes"])
+        expect(links).to_have_text(["notes.txt 194 bytes"])
         attributes = link_attributes(links)
-        self.assertEqual([link["download"] for link in attributes], ["attachment", "notes.txt"])
-        for link in attributes:
-            self.assertTrue(link["href"], link)
+        self.assertEqual([link["download"] for link in attributes], ["notes.txt"])
+        self.assertTrue(attributes[0]["href"], attributes)
 
-    def test_the_shared_photos_email_lists_its_attachments_in_the_order_the_server_gives_them(self):
+    def test_an_attachment_without_a_name_is_listed_as_attachment_and_downloads_as_attachment(self):
+        rename_attachments(self.page, {"notes.txt": None})
+        self.open_thread(WORKSHOP)
+
+        links = self.page.locator(".mm-attachments .mm-attachment-link")
+        expect(links.locator(".mm-attachment-name")).to_have_text(["Attachment"])
+        attributes = link_attributes(links)
+        self.assertEqual(attributes[0]["download"], "attachment")
+        self.assertTrue(attributes[0]["href"], attributes)
+
+    def test_without_a_download_url_the_shared_photos_email_lists_its_attachments_in_the_order_the_server_gives_them(self):
+        remove_download_url(self.page)
         self.open_thread(SHARED_PHOTOS)
 
         links = self.page.locator(".mm-attachments .mm-attachment-link")
@@ -158,13 +182,7 @@ class AttachmentTests(AttachmentTestCase):
         self.assertEqual(dialogs, [])
 
     def test_without_a_download_url_attachments_show_their_names_and_sizes_but_arent_links(self):
-        def remove_download_url(route):
-            response = route.fetch()
-            session = response.json()
-            del session["downloadUrl"]
-            route.fulfill(response=response, body=json.dumps(session))
-
-        self.page.route("**/.well-known/jmap", remove_download_url)
+        remove_download_url(self.page)
         self.open_thread(WORKSHOP)
 
         links = self.page.locator(".mm-attachments .mm-attachment-link")

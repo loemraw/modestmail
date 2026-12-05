@@ -12,7 +12,9 @@ its own.
   lists the Inbox's threads, shows the thread you open, writes new mail and replies, marks
   threads read or unread, moves them to Trash, and offers every action in a command bar.
 - **Private by default.** An email can't run scripts, and can't load anything from the web
-  (which would tell its sender you opened it) until you choose Load remote content for it.
+  (which would tell its sender you opened it) until you choose Load remote content for it. 
+  Its own images, those it attaches for its body and those its body points to, show in place
+  from the start; only images from the web wait for Load images.
 - **Everything else is a plugin.** Folders, search, archiving, keyboard shortcuts in the style
   you like, and smarter features are plugins: ordinary JavaScript modules listed in
   `config.json`, written against the same API the core's own defaults use. A plugin can add

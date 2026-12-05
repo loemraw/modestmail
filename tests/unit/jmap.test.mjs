@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequester, fetchSession, fillUrlTemplate, MethodError, RequestRefused } from "../../web/core/jmap.js";
+import { createRequester, fetchBlob, fetchSession, fillUrlTemplate, MethodError, RequestRefused } from "../../web/core/jmap.js";
 
 const sessionUrl = "https://mail.example.test/.well-known/jmap";
 
@@ -166,6 +166,46 @@ test("fillUrlTemplate resolves a relative template against the base URL", () => 
     fillUrlTemplate(template, downloadValues, sessionUrl),
     "https://mail.example.test/jmap/download/a1/b2/notes.txt?accept=application%2Foctet-stream",
   );
+});
+
+const blobUrl = "https://mail.example.test/jmap/download/a1/b2/logo.png?accept=application%2Foctet-stream";
+
+test("fetchBlob fetches the URL with no options and returns its bytes", async () => {
+  const calls = [];
+  const fetch = async (...args) => {
+    calls.push(args);
+    return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]), { status: 200 });
+  };
+  const bytes = await fetchBlob({ fetch, url: blobUrl });
+  assert.deepEqual(calls, [[blobUrl]]);
+  assert.ok(bytes instanceof Uint8Array);
+  assert.deepEqual([...bytes], [0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
+});
+
+test("fetchBlob throws RequestRefused on 401 and on 403", async () => {
+  for (const status of [401, 403]) {
+    await assert.rejects(fetchBlob({ fetch: answering("", status), url: blobUrl }), (error) => error instanceof RequestRefused, String(status));
+  }
+});
+
+test("fetchBlob names the URL and the status of an HTTP error that isn't a refusal", async () => {
+  for (const status of [404, 500]) {
+    await assert.rejects(fetchBlob({ fetch: answering("<html>", status), url: blobUrl }), (error) => {
+      assert.equal(error.message, `${blobUrl} answered HTTP ${status}.`);
+      assert.ok(!(error instanceof RequestRefused));
+      return true;
+    });
+  }
+});
+
+test("fetchBlob names the URL and the cause when fetch throws", async () => {
+  const fetch = async () => {
+    throw new TypeError("network down");
+  };
+  await assert.rejects(fetchBlob({ fetch, url: blobUrl }), (error) => {
+    assert.ok(error.message.startsWith(`Couldn't reach ${blobUrl} (network down)`));
+    return true;
+  });
 });
 
 const apiUrl = "https://mail.example.test/jmap/";
