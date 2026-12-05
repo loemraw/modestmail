@@ -18,6 +18,8 @@ SHARED_PHOTOS = support.seed_subject("30-shared-photos.eml")
 LUNCH = support.seed_subject("02-lunch-tomorrow.eml")
 TRAIL_MAP = support.seed_subject("07-trail-map.eml")
 ROOM_BOOKING = support.seed_subject("29-room-booking.eml")
+# The emails the seed leaves unread in the threads these tests open. Opening a thread marks them read.
+UNREAD_SEED_EMAILS = ["02-lunch-tomorrow.eml", "03-newsletter.eml", OFFSITE_AGENDA[-1]]
 
 NEWSLETTER_IMAGES = re.findall(
     r'<img[^>]*\ssrc="(https://[^"]+)"',
@@ -255,7 +257,12 @@ def wait_for_loaded_images(page, sources):
 
 
 class ReadingTestCase(support.PageTestCase):
-    """Every test also checks that the page raised no errors."""
+    """Every test also checks that the page raised no errors, and gives the seed's unread emails
+    back their $seen keyword."""
+
+    def setUp(self):
+        super().setUp()
+        self.restore_seed_seen_afterwards(UNREAD_SEED_EMAILS)
 
     def tearDown(self):
         self.assertEqual(self.page_errors, [])

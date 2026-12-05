@@ -1,9 +1,12 @@
 // One thread: what to ask the server for, the parts of each email's body, how its addresses, dates
-// and attachments' sizes read, and the address of the page that opens it.
+// and attachments' sizes read, the address of the page that opens it, and marking its emails read
+// or unread.
 
 const EMAIL_PROPERTIES = [
   "id",
   "threadId",
+  "mailboxIds",
+  "keywords",
   "messageId",
   "references",
   "from",
@@ -167,4 +170,61 @@ export function threadIdFromHash(hash) {
  */
 export function threadHash(id) {
   return "#thread=" + encodeURIComponent(id);
+}
+
+/**
+ * The ids of a thread's emails that haven't been read: those without the $seen keyword.
+ *
+ * @param {Thread} thread
+ * @returns {string[]} In thread order.
+ */
+export function unreadEmailIds(thread) {
+  return thread.emails.filter((email) => email.keywords?.$seen !== true).map((email) => email.id);
+}
+
+/**
+ * The email that marking a thread unread marks: the newest of its emails in the Inbox, the one
+ * the Inbox's row for the thread shows. When none is in the Inbox, the thread's newest email.
+ *
+ * @param {Thread} thread
+ * @param {string} inboxId
+ * @returns {string|null} null for a thread with no emails.
+ */
+export function emailToMarkUnread(thread, inboxId) {
+  const newestInInbox = thread.emails.findLast((email) => email.mailboxIds?.[inboxId]);
+  return (newestInInbox ?? thread.emails.at(-1))?.id ?? null;
+}
+
+/**
+ * The Email/set call that marks emails read, or unread.
+ *
+ * @param {string[]} ids
+ * @param {boolean} seen
+ * @returns {[string, Object, string]}
+ */
+export function buildSeenCall(ids, seen) {
+  const update = Object.fromEntries(ids.map((id) => [id, { "keywords/$seen": seen ? true : null }]));
+  return ["Email/set", { update }, "seen"];
+}
+
+/**
+ * Marks emails read, or unread.
+ *
+ * @param {(methodCalls: Array) => Promise<Object>} request
+ * @param {string[]} ids
+ * @param {boolean} seen
+ * @returns {Promise<void>}
+ * @throws {RequestRefused|MethodError} As the requester throws them.
+ * @throws {Error} The server didn't change an email, saying why, or didn't say whether it
+ *   changed each one.
+ */
+export async function setSeen(request, ids, seen) {
+  const { seen: answer } = await request([buildSeenCall(ids, seen)]);
+  const failure = ids.map((id) => answer?.notUpdated?.[id]).find(Boolean);
+  if (failure) {
+    throw new Error(failure.description || failure.type);
+  }
+  if (!ids.every((id) => Object.hasOwn(answer?.updated ?? {}, id))) {
+    throw new Error("The mail server didn't say whether it was changed.");
+  }
 }

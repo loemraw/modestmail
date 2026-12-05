@@ -1,14 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { MethodError, RequestRefused } from "../../web/core/jmap.js";
 import {
   bodyParts,
+  buildSeenCall,
+  emailToMarkUnread,
   fetchThread,
   formatAddress,
   formatAddressList,
   formatEmailDate,
   formatSize,
+  setSeen,
   threadHash,
   threadIdFromHash,
+  unreadEmailIds,
 } from "../../web/core/thread.js";
 
 function fakeRequest(response) {
@@ -35,6 +40,8 @@ test("fetchThread asks for the thread and all its emails' bodies in one request"
           properties: [
             "id",
             "threadId",
+            "mailboxIds",
+            "keywords",
             "messageId",
             "references",
             "from",
@@ -245,4 +252,126 @@ test("threadIdFromHash returns null for an empty hash", () => {
 
 test("threadIdFromHash returns null for a hash without thread", () => {
   assert.equal(threadIdFromHash("#folder=archive"), null);
+});
+
+test("unreadEmailIds returns the ids of the emails without $seen, in thread order", () => {
+  const thread = {
+    id: "t1",
+    emails: [
+      { id: "e1", keywords: { $seen: true } },
+      { id: "e2", keywords: { $flagged: true } },
+      { id: "e3", keywords: { $seen: true, $flagged: true } },
+      { id: "e4", keywords: {} },
+    ],
+  };
+  assert.deepEqual(unreadEmailIds(thread), ["e2", "e4"]);
+});
+
+test("unreadEmailIds returns nothing for a thread whose emails are all read", () => {
+  const thread = { id: "t1", emails: [{ id: "e1", keywords: { $seen: true } }, { id: "e2", keywords: { $seen: true } }] };
+  assert.deepEqual(unreadEmailIds(thread), []);
+});
+
+test("unreadEmailIds counts an email without keywords as unread", () => {
+  assert.deepEqual(unreadEmailIds({ id: "t1", emails: [{ id: "e1" }] }), ["e1"]);
+});
+
+test("emailToMarkUnread picks the newest email in the Inbox when the newest of all is elsewhere", () => {
+  const thread = {
+    id: "t1",
+    emails: [
+      { id: "e1", mailboxIds: { inbox: true } },
+      { id: "e2", mailboxIds: { inbox: true, receipts: true } },
+      { id: "e3", mailboxIds: { sent: true } },
+    ],
+  };
+  assert.equal(emailToMarkUnread(thread, "inbox"), "e2");
+});
+
+test("emailToMarkUnread picks the newest email when none is in the Inbox", () => {
+  const thread = {
+    id: "t1",
+    emails: [
+      { id: "e1", mailboxIds: { archive: true } },
+      { id: "e2", mailboxIds: { sent: true } },
+    ],
+  };
+  assert.equal(emailToMarkUnread(thread, "inbox"), "e2");
+});
+
+test("emailToMarkUnread returns null for a thread with no emails", () => {
+  assert.equal(emailToMarkUnread({ id: "t1", emails: [] }, "inbox"), null);
+});
+
+test("buildSeenCall sets $seen on each email to mark them read", () => {
+  assert.deepEqual(buildSeenCall(["e1", "e2"], true), [
+    "Email/set",
+    { update: { e1: { "keywords/$seen": true }, e2: { "keywords/$seen": true } } },
+    "seen",
+  ]);
+});
+
+test("buildSeenCall removes $seen from each email to mark them unread", () => {
+  assert.deepEqual(buildSeenCall(["e1", "e2"], false), [
+    "Email/set",
+    { update: { e1: { "keywords/$seen": null }, e2: { "keywords/$seen": null } } },
+    "seen",
+  ]);
+});
+
+test("setSeen sends the one Email/set call", async () => {
+  for (const seen of [true, false]) {
+    const { request, calls } = fakeRequest({ seen: { updated: { e1: null } } });
+    await setSeen(request, ["e1"], seen);
+    assert.deepEqual(calls, [[["Email/set", { update: { e1: { "keywords/$seen": seen ? true : null } } }, "seen"]]], String(seen));
+  }
+});
+
+test("setSeen resolves when the server updated every email", async () => {
+  const { request } = fakeRequest({ seen: { updated: { e1: null, e2: { size: 100 } }, notUpdated: null } });
+  assert.equal(await setSeen(request, ["e1", "e2"], true), undefined);
+});
+
+test("setSeen throws the description of an email the server didn't update", async () => {
+  const { request } = fakeRequest({
+    seen: { updated: { e1: null }, notUpdated: { e2: { type: "forbidden", description: "The second can't be changed." } } },
+  });
+  await assert.rejects(setSeen(request, ["e1", "e2"], true), { name: "Error", message: "The second can't be changed." });
+});
+
+test("setSeen throws the description of the first email, in the order given, that the server didn't update", async () => {
+  const { request } = fakeRequest({
+    seen: {
+      notUpdated: {
+        e2: { type: "forbidden", description: "The second can't be changed." },
+        e1: { type: "forbidden", description: "The first can't be changed." },
+      },
+    },
+  });
+  await assert.rejects(setSeen(request, ["e1", "e2"], true), { name: "Error", message: "The first can't be changed." });
+});
+
+test("setSeen throws the type of a failure that has no description", async () => {
+  const { request } = fakeRequest({ seen: { notUpdated: { e1: { type: "notFound" } } } });
+  await assert.rejects(setSeen(request, ["e1"], false), { name: "Error", message: "notFound" });
+});
+
+test("setSeen throws when the server neither updated an email nor said why not", async () => {
+  for (const answer of [{ seen: { updated: { e1: null } } }, { seen: { updated: null, notUpdated: null } }, {}]) {
+    const { request } = fakeRequest(answer);
+    await assert.rejects(
+      setSeen(request, ["e1", "e2"], true),
+      { name: "Error", message: "The mail server didn't say whether it was changed." },
+      JSON.stringify(answer),
+    );
+  }
+});
+
+test("setSeen passes on the requester's refusals and method errors", async () => {
+  for (const error of [new RequestRefused("The mail server refused the request."), new MethodError("seen: Bad", "invalidArguments")]) {
+    const request = async () => {
+      throw error;
+    };
+    await assert.rejects(setSeen(request, ["e1"], true), (thrown) => thrown === error);
+  }
 });
