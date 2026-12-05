@@ -1,7 +1,21 @@
 // One thread: what to ask the server for, the parts of each email's body, how its addresses, dates
 // and attachments' sizes read, and the address of the page that opens it.
 
-const EMAIL_PROPERTIES = ["id", "threadId", "from", "to", "cc", "subject", "receivedAt", "htmlBody", "bodyValues", "attachments"];
+const EMAIL_PROPERTIES = [
+  "id",
+  "threadId",
+  "messageId",
+  "references",
+  "from",
+  "to",
+  "cc",
+  "replyTo",
+  "subject",
+  "receivedAt",
+  "htmlBody",
+  "bodyValues",
+  "attachments",
+];
 const BODY_PROPERTIES = ["partId", "blobId", "type", "charset", "cid", "name", "disposition", "size"];
 const MAX_BODY_VALUE_BYTES = 1048576;
 const SIZE_UNITS = [
