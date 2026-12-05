@@ -10,7 +10,8 @@ import support
 
 WORKSHOP = support.seed_subject("08-workshop-recap.eml")
 SHARED_PHOTOS = support.seed_subject("30-shared-photos.eml")
-LUNCH = support.seed_subject("02-lunch-tomorrow.eml")
+LUNCH_FILE = "02-lunch-tomorrow.eml"
+LUNCH = support.seed_subject(LUNCH_FILE)
 # Without a download URL, as Stalwart lists them: first the chart the email shows by cid:, which
 # has no file name.
 WORKSHOP_NAMES = ["Attachment", "notes.txt"]
@@ -117,6 +118,7 @@ class AttachmentTests(AttachmentTestCase):
         expect(links.locator(".mm-attachment-size")).to_have_text(SHARED_PHOTOS_SIZES)
 
     def test_an_email_without_attachments_has_no_attachment_list(self):
+        self.restore_seed_seen_afterwards([LUNCH_FILE])
         self.open_thread(LUNCH)
 
         expect(self.page.locator(".mm-email")).to_have_count(1)

@@ -4,6 +4,7 @@ the reader's frames and screenshots of failures."""
 import collections
 import email
 import email.policy
+import functools
 import json
 import os
 import re
@@ -158,6 +159,13 @@ def in_email_frame(page, script, arg=None, index=0):
     )
 
 
+def method_names(request):
+    """The names of the method calls a request to the JMAP API posts; none for any other request."""
+    if request.method != "POST" or not request.url.endswith("/jmap/"):
+        return []
+    return [name for name, _, _ in json.loads(request.post_data)["methodCalls"]]
+
+
 def change_jmap_requests(page, change):
     """Calls change(name, arguments) on every method call the page posts to the JMAP API.
 
@@ -308,6 +316,80 @@ def png(width, height):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
+def seed_message_id(file_name):
+    """A seed email's Message-ID, without its angle brackets, as JMAP's messageId gives it."""
+    return seed_message(file_name)["Message-ID"].strip().strip("<>")
+
+
+def seed_keywords(file_name):
+    """The keywords dev/seed/index.json gives a seed email."""
+    with open(os.path.join(stalwart.SEED_FOLDER, "index.json")) as file:
+        entries = json.load(file)
+    return next(entry["keywords"] for entry in entries if entry["file"] == file_name)
+
+
+def get_emails(ids):
+    """The test account's emails with these ids, in this order, with their Message-IDs, threads,
+    mailboxes and keywords."""
+    client = mail_client()
+    found = client.call(
+        "Email/get",
+        {"accountId": client.account_id, "ids": ids, "properties": ["messageId", "threadId", "mailboxIds", "keywords"]},
+    )["list"]
+    by_id = {message["id"]: message for message in found}
+    return [by_id[email_id] for email_id in ids]
+
+
+def seed_email(file_name):
+    """The test account's copy of a seed email, as get_emails gives it."""
+    client = mail_client()
+    ids = client.call("Email/query", {"accountId": client.account_id, "filter": {"subject": seed_subject(file_name)}})["ids"]
+    message_id = seed_message_id(file_name)
+    return next(message for message in get_emails(ids) if message["messageId"] == [message_id])
+
+
+def thread_emails(thread_id):
+    """The emails of a thread, oldest first, as get_emails gives them."""
+    client = mail_client()
+    thread = client.call("Thread/get", {"accountId": client.account_id, "ids": [thread_id]})["list"][0]
+    return get_emails(thread["emailIds"])
+
+
+def set_seen(email_id, seen):
+    """Adds the $seen keyword to an email, or removes it, and leaves its other keywords as they are."""
+    client = mail_client()
+    client.call("Email/set", {"accountId": client.account_id, "update": {email_id: {"keywords/$seen": True if seen else None}}})
+
+
+@functools.cache
+def seed_email_id(file_name):
+    """The id of the test account's copy of a seed email, which is the same for the whole run."""
+    return seed_email(file_name)["id"]
+
+
+def restore_seed_seen(file_names):
+    """Gives these seed emails back the $seen keyword dev/seed/index.json gives them, or takes it
+    away from those it gives none, in one request."""
+    client = mail_client()
+    update = {
+        seed_email_id(file_name): {"keywords/$seen": True if "$seen" in seed_keywords(file_name) else None}
+        for file_name in file_names
+    }
+    client.call("Email/set", {"accountId": client.account_id, "update": update})
+
+
+def create_email(properties):
+    """Creates an email in the test account from these JMAP Email properties, and returns its id."""
+    client = mail_client()
+    created = client.call("Email/set", {"accountId": client.account_id, "create": {"email": properties}})["created"]
+    return created["email"]["id"]
+
+
+def destroy_email(email_id):
+    client = mail_client()
+    client.call("Email/set", {"accountId": client.account_id, "destroy": [email_id]})
+
+
 def loaded_stylesheets(page):
     """The addresses, in document order, of the stylesheets the page has actually loaded."""
     return page.locator("link[rel=stylesheet]").evaluate_all(
@@ -332,8 +414,39 @@ class PageTestCase(unittest.TestCase):
         self.addCleanup(context.close)
         self.page = context.new_page()
         self.addCleanup(self.page.close)
+        # The page may still be asking the server for something as the test ends: a route handler
+        # then fails once the page closes, and would fail the next test instead.
+        self.addCleanup(self.page.unroute_all, behavior="ignoreErrors")
         self.page_errors = []
         self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
+
+    def restore_seed_seen_afterwards(self, file_names):
+        """After the test, gives these seed emails back the $seen keyword dev/seed/index.json gives
+        them, once the server has answered every Email/set the page sends from now on.
+
+        Opening an unread thread marks it read, and an answer still on its way would undo the
+        restore.
+        """
+        unanswered = set()
+
+        def sent(request):
+            if "Email/set" in method_names(request):
+                unanswered.add(request)
+
+        def answered(request):
+            unanswered.discard(request)
+
+        self.page.on("request", sent)
+        self.page.on("requestfinished", answered)
+        self.page.on("requestfailed", answered)
+
+        def restore():
+            deadline = time.monotonic() + TIMEOUT / 1000
+            while unanswered and not self.page.is_closed() and time.monotonic() < deadline:
+                self.page.wait_for_timeout(50)
+            restore_seed_seen(file_names)
+
+        self.addCleanup(restore)
 
 
 class ScreenshotOnFailure(unittest.TextTestResult):

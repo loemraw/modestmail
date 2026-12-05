@@ -18,12 +18,14 @@ import support
 
 LUNCH_FILE = "02-lunch-tomorrow.eml"
 LUNCH = support.seed_subject(LUNCH_FILE)
-OFFSITE_AGENDA_ROW = support.seed_subject("06-offsite-agenda-reply-2.eml")
+OFFSITE_AGENDA_ROW_FILE = "06-offsite-agenda-reply-2.eml"
+OFFSITE_AGENDA_ROW = support.seed_subject(OFFSITE_AGENDA_ROW_FILE)
 OFFSITE_AGENDA_FIRST = support.seed_subject("04-offsite-agenda.eml")
 WORKSHOP_FILE = "08-workshop-recap.eml"
 WORKSHOP = support.seed_subject(WORKSHOP_FILE)
 ROOM_BOOKING_FILE = "29-room-booking.eml"
 ROOM_BOOKING = support.seed_subject(ROOM_BOOKING_FILE)
+UNREAD_SEED_EMAILS = [LUNCH_FILE, OFFSITE_AGENDA_ROW_FILE]
 DISCARD_QUESTION = "Discard this message?"
 FIELDS = ("to", "cc", "subject", "body")
 SERVER_BUSY = json.dumps({"type": "about:blank", "status": 500, "detail": "Server busy"})
@@ -231,7 +233,12 @@ def import_inbox_email(raw):
 
 
 class RepliesTestCase(support.PageTestCase):
-    """Every test also checks that the page raised no errors."""
+    """Every test also checks that the page raised no errors, and gives the seed's unread emails
+    back their $seen keyword."""
+
+    def setUp(self):
+        super().setUp()
+        self.restore_seed_seen_afterwards(UNREAD_SEED_EMAILS)
 
     def tearDown(self):
         self.assertEqual(self.page_errors, [])
