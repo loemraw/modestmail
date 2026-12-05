@@ -1,0 +1,318 @@
+@layer mm-theme {
+  /*
+    The default theme, in three parts:
+      1. Foundations: the named values everything else is made of.
+      2. Elements: how the things HTML already has are drawn.
+      3. Patterns: the arrangements the app is assembled from, ending with modestmail's own.
+  */
+
+  /* ==========================================================================
+     1. Foundations
+     ========================================================================== */
+
+  :root {
+    color-scheme: light dark;
+
+    /* Type: one family, five sizes, two weights (400 and 700). */
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --base-size: 100%;
+    --leading: 1.5;
+    --text-small: 0.875rem;
+    --text-body: 1rem;
+    --text-h3: 1.125rem;
+    --text-h2: 1.5rem;
+    --text-h1: 2rem;
+
+    /* Space: six steps, each a multiple of one unit. */
+    --unit: 0.25rem;
+    --space-1: var(--unit);
+    --space-2: calc(var(--unit) * 2);
+    --space-3: calc(var(--unit) * 4);
+    --space-4: calc(var(--unit) * 6);
+    --space-5: calc(var(--unit) * 8);
+    --space-6: calc(var(--unit) * 12);
+
+    /* Widths. */
+    --measure: 38rem;             /* the longest a line of running text gets */
+    --page-width: 60rem;          /* the widest the page gets */
+    --name-width: 12rem;          /* the first column of a row and of a named value */
+    --touch: max(2.75rem, 44px);  /* the smallest anything pressed with a finger gets */
+
+    /* Colour, named by what it is for. The first value is light, the second dark. */
+    --page: light-dark(#ffffff, #131516);     /* what everything sits on */
+    --text: light-dark(#0b0c0c, #eceeee);     /* words, and the lines that matter */
+    --muted: light-dark(#505a5f, #a7b0b5);    /* words that support other words */
+    --line: light-dark(#b1b4b6, #50575c);     /* lines that separate */
+    --surface: light-dark(#f3f2f1, #2a3034);  /* a pointer is over it, or it is switched off */
+    --link: light-dark(#1a5fb4, #8ab8f5);     /* it takes you somewhere */
+    --link-hover: light-dark(#0f3d78, #b9d5fb);
+    --problem: light-dark(#b3261e, #ff9a8f);  /* something is not working */
+    --added: light-dark(#1b6e37, #84d79b);    /* a value a patch would put in */
+    --mark: light-dark(#fff1a3, #4d3f00);     /* the words a search matched */
+
+    /* Lines. Corners are square and nothing casts a shadow. */
+    --rule: 1px solid var(--line);
+    --rule-strong: 2px solid var(--text);
+  }
+
+  /* On a small screen the two largest sizes come down a step. */
+  @media (max-width: 40rem) {
+    :root {
+      --text-h2: 1.375rem;
+      --text-h1: 1.625rem;
+    }
+  }
+
+  /* ==========================================================================
+     2. Elements
+     ========================================================================== */
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-size: var(--base-size);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font);
+    font-size: var(--text-body);
+    line-height: var(--leading);
+    /* A word too long for its line, such as an address, breaks so the page never scrolls sideways. */
+    overflow-wrap: break-word;
+    color: var(--text);
+    background: var(--page);
+  }
+
+  /* ---------- Text ---------- */
+
+  h1,
+  h2,
+  h3 {
+    margin: 0 0 var(--space-3);
+    font-weight: 700;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: var(--text-h1);
+  }
+
+  h2 {
+    margin-top: var(--space-6);
+    font-size: var(--text-h2);
+  }
+
+  h3 {
+    margin-top: var(--space-5);
+    font-size: var(--text-h3);
+  }
+
+  p,
+  ul,
+  ol,
+  dl,
+  blockquote,
+  pre,
+  table,
+  details {
+    margin: 0 0 var(--space-3);
+  }
+
+  /* Running text stops at the measure, however wide the page is. */
+  p,
+  li,
+  dt,
+  dd,
+  blockquote,
+  label,
+  legend {
+    max-width: var(--measure);
+  }
+
+  ul,
+  ol {
+    padding-left: var(--space-4);
+  }
+
+  li {
+    margin-bottom: var(--space-1);
+  }
+
+  strong,
+  b {
+    font-weight: 700;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+
+  pre {
+    padding: var(--space-3);
+    overflow-x: auto;
+    background: var(--surface);
+  }
+
+  /* ---------- Links: for going somewhere ---------- */
+
+  a {
+    color: var(--link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.15em;
+  }
+
+  a:hover {
+    color: var(--link-hover);
+    text-decoration-thickness: 3px;
+  }
+
+  /* Where the keyboard is. The same on everything that can be reached. */
+  :is(a, button, input, textarea, select, summary):focus-visible {
+    outline: 3px solid var(--text);
+    outline-offset: 2px;
+  }
+
+  /* ---------- Buttons: for doing something ---------- */
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--touch);
+    padding: var(--space-1) var(--space-3);
+    border: var(--rule-strong);
+    border-radius: 0;
+    font: inherit;
+    color: var(--text);
+    background: var(--page);
+    cursor: pointer;
+    appearance: none;
+    touch-action: manipulation;
+  }
+
+  button:hover {
+    background: var(--surface);
+  }
+
+  button:active {
+    color: var(--page);
+    background: var(--text);
+  }
+
+  /* Switched off, and working, look the same. The words on the button say which. A working
+     button keeps the keyboard, so it is marked aria-disabled and is not switched off. */
+  button:is(:disabled, [aria-disabled="true"]) {
+    border-color: var(--line);
+    color: var(--muted);
+    background: var(--surface);
+    cursor: not-allowed;
+  }
+
+  /* ---------- Forms ---------- */
+
+  label,
+  legend {
+    display: block;
+    margin-bottom: var(--space-1);
+    padding: 0;
+    font-weight: 700;
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]),
+  textarea,
+  select {
+    display: block;
+    width: 100%;
+    max-width: var(--measure);
+    min-height: var(--touch);
+    padding: var(--space-1) var(--space-2);
+    border: var(--rule-strong);
+    border-radius: 0;
+    font: inherit;
+    font-size: max(1rem, 16px); /* a phone zooms in on anything smaller */
+    color: var(--text);
+    background: var(--page);
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]),
+  textarea {
+    appearance: none;
+  }
+
+  textarea {
+    min-height: calc(var(--touch) * 3);
+    line-height: var(--leading);
+    resize: vertical;
+  }
+
+  :is(input, textarea, select):disabled {
+    border-color: var(--line);
+    color: var(--muted);
+    background: var(--surface);
+    cursor: not-allowed;
+  }
+
+  :is(input, textarea, select)[aria-invalid="true"] {
+    border-color: var(--problem);
+  }
+
+  /* ==========================================================================
+     3. Patterns
+     ========================================================================== */
+
+  /* ---------- The top of every page ---------- */
+
+  /* The app's name, with a heavy rule under it. */
+  .mm-header {
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 4px solid var(--text);
+  }
+
+  .mm-title {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-h3);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* ---------- The screens before the app ---------- */
+
+  /* One column, centred, read from top to bottom. */
+  .mm-screen {
+    max-width: var(--page-width);
+    margin: 0 auto;
+    padding: var(--space-6) var(--space-3);
+  }
+
+  /* ---------- modestmail's own ---------- */
+
+  /* The panes sit side by side, separated by a rule; on a narrow screen the list is alone. */
+  .mm-list-pane {
+    border-right: var(--rule);
+  }
+
+  .mm-reader {
+    padding: 0 var(--space-3);
+  }
+
+  @media (max-width: 48rem) {
+    .mm-list-pane {
+      border-right: 0;
+    }
+  }
+}

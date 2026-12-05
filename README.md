@@ -43,3 +43,41 @@ in the account, which only you can read once signed in.
 
 Removing a plugin leaves its data in the account, where adding the plugin back finds it
 again. Metadata is deleted with its email or folder.
+
+## Configuration
+
+`config.json` sits next to `index.html`. Every key is optional.
+
+```json
+{
+  "themes": ["themes/default.css"]
+}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `themes` | `["themes/default.css"]` | Stylesheets added in order, as paths relative to `config.json`. |
+
+Keys modestmail doesn't know are ignored. A key with the wrong type stops the page with a
+message naming the key.
+
+## Deploying
+
+modestmail is static files: serve the `web/` directory and put a `config.json` in it.
+
+## Development
+
+There is no build step: the browser loads `web/` as it is.
+
+```sh
+python3 dev/serve.py
+```
+
+It serves `web/` at `http://127.0.0.1:8000`, with `dev/config.json` as `/config.json`.
+`--config` serves another config file and `--port` picks another port.
+
+## Tests
+
+```sh
+node --test "tests/unit/*.test.mjs"
+```
