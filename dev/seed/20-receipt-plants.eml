@@ -1,0 +1,20 @@
+From: Plant Nursery <orders@example.test>
+To: Alice <alice@example.test>
+Subject: Order receipt: 2 houseplants
+Date: Fri, 09 Oct 2026 12:09:00 +0000
+Message-ID: <seed-20-receipt-plants@example.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<html>
+<body>
+<p>Thanks for your order, Alice.</p>
+<table>
+<tr><td>Snake plant, medium</td><td>22.00</td></tr>
+<tr><td>Pothos in a hanging pot</td><td>15.00</td></tr>
+<tr><td><b>Total</b></td><td><b>37.00</b></td></tr>
+</table>
+<p>Your plants are ready for pickup.</p>
+</body>
+</html>

@@ -21,8 +21,9 @@ Read first: `README.md` (what this is, configuration, development) and `docs/the
   belong to themes. No Shadow DOM.
 - Emails are shown in a frame that never gets `allow-scripts`, and every email is sanitised
   before plugins see it. Plugins can't skip either.
-- Everything goes to the mail server over JMAP. modestmail is made for Stalwart, and uses only
-  JMAP's standards and IETF drafts, never Stalwart's own API.
+- modestmail is made for Stalwart. The client talks to it only over JMAP, using only JMAP's
+  standards and IETF drafts, never Stalwart's own API. Dev tools may use Stalwart's admin API
+  to set up a server.
 - The project is generic: no particular person, deployment or domain in code, comments, docs
   or examples. Use `example.com` and `example.test` addresses.
 - Comment only where the code would look wrong without one. Prefer descriptive names.

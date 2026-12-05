@@ -1,0 +1,16 @@
+From: City Parking <parking@example.test>
+To: Alice <alice@example.test>
+Subject: Monthly parking receipt for December
+Date: Tue, 01 Dec 2026 06:59:00 +0000
+Message-ID: <seed-21-receipt-parking@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Monthly parking permit, December
+
+  Permit number    P-2041
+  Zone             B
+  Amount           45.00
+
+This receipt is your proof of payment.

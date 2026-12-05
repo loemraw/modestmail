@@ -1,0 +1,19 @@
+From: Hardware Store <receipts@example.test>
+To: Alice <alice@example.test>
+Subject: Your receipt #10432
+Date: Sat, 21 Nov 2026 16:44:00 +0000
+Message-ID: <seed-19-receipt-hardware@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Thank you for shopping with us.
+
+Receipt #10432
+
+  Wood screws, box of 100     6.50
+  Wall anchors, pack of 20    4.20
+  Cordless drill bit set     19.90
+  Total                      30.60
+
+Paid by card ending in 0000.

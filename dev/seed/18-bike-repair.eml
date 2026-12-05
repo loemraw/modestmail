@@ -1,0 +1,21 @@
+From: Bike Workshop <bikes@example.test>
+To: Alice <alice@example.test>
+Subject: Your bike repair estimate
+Date: Sat, 14 Jun 2025 15:28:00 +0000
+Message-ID: <seed-18-bike-repair@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hello Alice,
+
+We had a look at your bike. The estimate:
+
+  New chain             25.00
+  Brake pads (front)    18.00
+  Labour                30.00
+  Total                 73.00
+
+Reply to approve and we will have it ready in two days.
+
+Bike Workshop
