@@ -1,8 +1,9 @@
-// The boot sequence: config, then themes, then the app's frame.
+// The boot sequence: config, then themes, then the JMAP session, then the app's frame.
 // When the page can't start, a screen says why.
 
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
+import { fetchSession, RequestRefused } from "./jmap.js";
 
 const root = document.getElementById("app");
 
@@ -16,6 +17,19 @@ function showScreen({ title, message, label, action }) {
       h("button", { type: "button", onClick: action }, label),
     ),
   );
+}
+
+function showConnectionProblem(error) {
+  if (error instanceof RequestRefused) {
+    showScreen({
+      title: "The mail server refused the request",
+      message: "Reload the page, and sign in to the site again if it asks. If this keeps happening, the credentials the site adds for the mail server are wrong or missing.",
+      label: "Try again",
+      action: () => location.reload(),
+    });
+    return;
+  }
+  showScreen({ title: "Couldn't connect to the mail server", message: error.message, label: "Try again", action: () => location.reload() });
 }
 
 // The themes' stylesheets, added after core.css in config order.
@@ -32,12 +46,17 @@ function loadThemes(urls) {
   return Promise.all(loaded);
 }
 
-function showFrame() {
+function showFrame(session) {
   root.replaceChildren(
     h(
       "div",
       { class: "mm-app" },
-      h("header", { class: "mm-header" }, h("h1", { class: "mm-title" }, "modestmail")),
+      h(
+        "header",
+        { class: "mm-header" },
+        h("h1", { class: "mm-title" }, "modestmail"),
+        h("p", { class: "mm-account" }, session.username),
+      ),
       h(
         "div",
         { class: "mm-main" },
@@ -60,7 +79,18 @@ async function boot() {
   }
 
   await loadThemes(config.themes);
-  showFrame();
+
+  let session;
+  try {
+    session = await fetchSession({
+      fetch: (...args) => fetch(...args),
+      sessionUrl: new URL("/.well-known/jmap", location.origin).href,
+    });
+  } catch (error) {
+    showConnectionProblem(error);
+    return;
+  }
+  showFrame(session);
 }
 
 boot();

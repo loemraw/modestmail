@@ -30,6 +30,11 @@
     min-width: 0;
   }
 
+  .mm-account {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
   .mm-main {
     display: grid;
     grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
