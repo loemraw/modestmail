@@ -324,6 +324,30 @@ function fitToContent(frame) {
   }
 }
 
+// The page's key handlers listen in the page, which doesn't see keys pressed in the frame. Each
+// one, except a key typed into a field the email contains, arrives there as a copy on the frame
+// element, and preventing the copy prevents the key.
+function passKeyToPage(frame, event) {
+  if (event.target.closest("input, textarea, select, [contenteditable]") !== null) {
+    return;
+  }
+  const copy = new KeyboardEvent("keydown", {
+    key: event.key,
+    code: event.code,
+    ctrlKey: event.ctrlKey,
+    metaKey: event.metaKey,
+    altKey: event.altKey,
+    shiftKey: event.shiftKey,
+    repeat: event.repeat,
+    bubbles: true,
+    cancelable: true,
+  });
+  frame.dispatchEvent(copy);
+  if (copy.defaultPrevented) {
+    event.preventDefault();
+  }
+}
+
 /**
  * @typedef {Object} ShownEmail
  * @property {HTMLIFrameElement} element The frame the email is shown in.
@@ -345,7 +369,9 @@ function fitToContent(frame) {
  * images.cidImages shows only where the email's cid: URLs name it; all are empty until showImage
  * gives them their src. A plain-text email takes the theme's font, colours and colour scheme; an
  * HTML email keeps its own look on a light page, unless it declares it supports dark mode, when
- * it follows the page's colour scheme.
+ * it follows the page's colour scheme. A key pressed in the frame, except one typed into a
+ * field the email contains, arrives in the page as a keydown on the frame element; preventing
+ * that prevents the key.
  *
  * @param {Object} email With from, htmlBody, attachments and bodyValues.
  * @param {Object} [options]
@@ -395,6 +421,7 @@ export function showEmail(email, { canDownload = false } = {}) {
     if (imagesAllowed) {
       restoreWebImages(shown);
     }
+    shown.addEventListener("keydown", (event) => passKeyToPage(frame, event));
     fitToContent(frame);
     observer?.disconnect();
     // Fitting can resize what the observer watches, which from inside its own callback the

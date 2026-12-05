@@ -36,6 +36,55 @@ export default function setUp(modestmail, options) {}
 | Property | What it is |
 |---|---|
 | `account.username` | The name of the account the page is connected to, such as `alice@example.test`, or `""` if the server doesn't give one. |
+| `addCommand(command)` | Adds a command to the command bar and returns the function that removes it. See [Commands](#commands). |
+| `runCommand(id)` | Runs the command with this id and returns `true`, if it is there and available; otherwise runs nothing and returns `false`. |
+| `commands()` | The commands available now, in the bar's order, as `[{ id, title }]`. |
+
+### Commands
+
+The command bar lists every action the page offers, and runs the one picked. It opens with
+Ctrl+K or ⌘K, or the Commands button in the header. The core adds its own commands, such as New
+message, with the same `addCommand`. A command is an object with:
+
+- `id`: a string that isn't empty and that no other command has, which `runCommand` takes. The
+  core's are `new-message` and `go-to-inbox`. Start a plugin's ids with the plugin's name, such
+  as `hello.say-hello`.
+- `title`: what the bar shows, a string that isn't empty. Typing in the bar keeps the commands
+  whose title holds every word typed, whatever their case.
+- `run`: a function that does the command, and may be async. The bar closes, then calls it. If
+  it throws or its promise rejects, the page shows a notice saying why, whether the bar or
+  `runCommand` ran it:
+
+  > The command "Say hello" failed: No greeting configured.
+
+- `isAvailable`, optional: a function called each time the bar opens, and by `runCommand` and
+  `commands()`. The command is available only when it returns `true`; one that throws counts as
+  `false`. Without it, the command is always available.
+
+The bar lists commands in the order they were added: the core's first, then the plugins', each
+plugin's in the order it added them. A plugin can add commands while it starts or at any time
+after; the bar shows those there when it opens.
+
+`addCommand` returns a function that removes the command; calling it again does nothing. A
+command without an id, a title or a `run` function, with an `isAvailable` that isn't a function,
+or with an id another command has, makes `addCommand` throw a `TypeError` saying what is wrong,
+so a plugin that adds one while it starts doesn't start.
+
+```js
+// plugins/welcome.js
+export default function setUp(modestmail) {
+  const removeWelcome = modestmail.addCommand({
+    id: "welcome.show",
+    title: "Show the welcome",
+    run: () => {
+      alert(`Welcome, ${modestmail.account.username}.`);
+      removeWelcome();
+    },
+  });
+}
+```
+
+This command shows its welcome once, then takes itself out of the bar.
 
 ## When plugins start
 
@@ -70,6 +119,28 @@ The notice stays until it's dismissed.
 
 Plugins aren't sandboxed: a plugin runs in the page, with everything the page can do. Install
 only plugins you trust.
+
+What a plugin can rely on from one version of modestmail to the next is the API above, and the
+page's structure and classes in [themes.md](themes.md). Anything else in the page may change.
+
+The core's key handlers, such as Ctrl+K and the composer's Ctrl+Enter, leave alone a `keydown`
+that a plugin has already called `preventDefault()` on. A plugin that listens in the capture phase
+and prevents a key owns it. Keys pressed inside an email's frame, except while typing in a field
+the email contains, arrive in the page as a copy: a `keydown` on the frame element with the same
+`key`, `code`, modifier keys and `repeat`. Preventing the copy prevents the original. Match on
+`key`, because the copy has no `keyCode`. This plugin makes Ctrl+G go to the Inbox while a thread
+is open, and leaves the key alone otherwise:
+
+```js
+// plugins/inbox-key.js
+export default function setUp(modestmail) {
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "g" && event.ctrlKey && modestmail.runCommand("go-to-inbox")) {
+      event.preventDefault();
+    }
+  }, { capture: true });
+}
+```
 
 ## Example
 
