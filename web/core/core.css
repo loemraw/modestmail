@@ -12,11 +12,11 @@
     margin: 0;
   }
 
-  /* ---------- The app: header, the panes and the notices ---------- */
+  /* ---------- The app: header, then the panes with the notices over them ---------- */
 
   .mm-app {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
     height: 100dvh;
   }
 
@@ -36,6 +36,7 @@
   }
 
   .mm-main {
+    grid-area: 2 / 1;
     display: grid;
     grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
@@ -102,13 +103,21 @@
     width: 100%;
   }
 
-  /* ---------- Notices: below the panes, which shrink to make room ---------- */
+  /* ---------- Notices: over the panes, in their top right corner ---------- */
 
+  /* The area shares the panes' grid cell, so it covers them; around and between the notices,
+     clicks go through to the panes. */
   .mm-notices {
+    grid-area: 2 / 1;
+    align-self: start;
+    justify-self: end;
+    z-index: 1;
     display: grid;
-    justify-items: center;
-    max-height: 40dvh;
+    justify-items: end;
+    box-sizing: border-box;
+    max-height: 100%;
     overflow-y: auto;
+    pointer-events: none;
   }
 
   .mm-notices:empty {
@@ -118,7 +127,8 @@
   .mm-notice {
     display: flex;
     align-items: center;
-    width: min(40rem, 100vw - 2rem);
+    width: min(24rem, 100vw - 2rem);
+    pointer-events: auto;
   }
 
   .mm-notice-text {
