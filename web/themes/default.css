@@ -290,6 +290,12 @@
     text-overflow: ellipsis;
   }
 
+  /* The button for a new message: as tall as a finger needs, spaced like the header around it. */
+  .mm-compose {
+    padding: 0 var(--space-3);
+    white-space: nowrap;
+  }
+
   .mm-account {
     margin: 0;
     overflow: hidden;
@@ -463,6 +469,52 @@
 
   .mm-notice-text {
     margin: 0;
+  }
+
+  /* The composer: a dialog over the dimmed app, its fields one above the other, Send and
+     Discard at the bottom. */
+  .mm-composer {
+    padding: var(--space-3);
+    border: var(--rule-strong);
+    color: var(--text);
+    background: var(--page);
+  }
+
+  .mm-composer::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  .mm-composer-form {
+    gap: var(--space-2);
+  }
+
+  .mm-composer-title {
+    margin: 0;
+    font-size: var(--text-h3);
+  }
+
+  .mm-composer-field {
+    max-width: none;
+    margin: 0;
+  }
+
+  .mm-composer-field :is(input, textarea) {
+    max-width: none;
+    font-weight: 400;
+  }
+
+  /* The layout's height for the message, over the textarea's own above. */
+  .mm-composer-message textarea {
+    min-height: revert-layer;
+  }
+
+  .mm-composer-actions {
+    gap: var(--space-2);
+  }
+
+  .mm-composer-problem {
+    margin: 0;
+    color: var(--problem);
   }
 
   @media (max-width: 48rem) {

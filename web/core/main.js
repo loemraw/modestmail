@@ -1,6 +1,7 @@
 // The boot sequence: config, then themes, then the JMAP session, then the app's frame, the plugins
 // and the Inbox, then the thread the address names. When the page can't start, a screen says why.
 
+import { openComposer } from "./composer.js";
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
 import { showEmail } from "./email-frame.js";
@@ -55,7 +56,7 @@ function loadThemes(urls) {
 }
 
 // Returns the app's notices.
-function showFrame(session) {
+function showFrame(session, request) {
   const app = h(
     "div",
     { class: "mm-app" },
@@ -63,6 +64,12 @@ function showFrame(session) {
       "header",
       { class: "mm-header" },
       h("h1", { class: "mm-title" }, "modestmail"),
+      session.canSend &&
+        h(
+          "button",
+          { type: "button", class: "mm-compose", onClick: () => openComposer({ request, username: session.username }) },
+          "New message",
+        ),
       h("p", { class: "mm-account" }, session.username),
     ),
     h(
@@ -337,7 +344,7 @@ async function boot() {
     return;
   }
   const request = createRequester({ fetch: (...args) => fetch(...args), apiUrl: session.apiUrl, accountId: session.accountId });
-  const notices = showFrame(session);
+  const notices = showFrame(session, request);
   await startPlugins(config.plugins, {
     importModule: (url) => import(url),
     createApi: () => ({ account: { username: session.username } }),

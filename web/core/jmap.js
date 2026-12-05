@@ -5,6 +5,9 @@ const CORE_CAPABILITY = "urn:ietf:params:jmap:core";
 const DEFAULT_MAX_OBJECTS_IN_GET = 500;
 const MAIL_CAPABILITY = "urn:ietf:params:jmap:mail";
 
+/** The capability for sending mail (RFC 8621, section 1.3.2). */
+export const SUBMISSION_CAPABILITY = "urn:ietf:params:jmap:submission";
+
 /**
  * The mail server refused the request (401 or 403), or answered as if no one were signed in:
  * whoever is in front of it didn't add credentials it accepts.
@@ -40,6 +43,8 @@ function unreachable(url, error) {
  * @property {string} apiUrl The absolute URL method calls are posted to.
  * @property {number} maxObjectsInGet How many objects one get or result reference may ask for: the
  *   server's limit, or 500 if it doesn't say.
+ * @property {boolean} canSend Whether the server offers sending mail: its capabilities include
+ *   submission.
  * @property {Object} raw The parsed session as the server sent it.
  */
 
@@ -97,6 +102,7 @@ export async function fetchSession({ fetch, sessionUrl }) {
     accountId,
     apiUrl,
     maxObjectsInGet: Number.isInteger(maxObjectsInGet) && maxObjectsInGet > 0 ? maxObjectsInGet : DEFAULT_MAX_OBJECTS_IN_GET,
+    canSend: Object.hasOwn(session.capabilities ?? {}, SUBMISSION_CAPABILITY),
     raw: session,
   };
 }
@@ -108,17 +114,23 @@ export async function fetchSession({ fetch, sessionUrl }) {
  * @param {typeof fetch} options.fetch
  * @param {string} options.apiUrl The session's API URL.
  * @param {string} options.accountId Added to every call's arguments that don't name an account.
- * @returns {(methodCalls: Array<[string, Object, string]>) => Promise<Object<string, Object>>}
+ * @returns {(methodCalls: Array<[string, Object, string]>, options?: {using?: string[]}) => Promise<Object<string, Object>>}
  *   Sends `[name, arguments, callId]` calls in one request and resolves to each call's response
- *   arguments by call id.
+ *   arguments by call id. The request uses the core and mail capabilities, plus any in `using`.
+ *
+ *   Only the first response for each call id is kept; a later one with the same id is left out,
+ *   even an error. A call can make the server answer twice under its id: EmailSubmission/set's
+ *   onSuccessUpdateEmail adds an implicit Email/set after the submission's own response (RFC
+ *   8621, section 7.5), so the submission's response is the one kept, and an email that was sent
+ *   but couldn't be moved to Sent afterwards doesn't count as a failed send.
  * @throws {RequestRefused} The server answered 401 or 403.
- * @throws {MethodError} A method answered with an error.
+ * @throws {MethodError} A method answered with an error in the first response for its call id.
  * @throws {Error} The server can't be reached, or didn't answer with method responses.
  */
 export function createRequester({ fetch, apiUrl, accountId }) {
-  return async function request(methodCalls) {
+  return async function request(methodCalls, { using = [] } = {}) {
     const body = {
-      using: [CORE_CAPABILITY, MAIL_CAPABILITY],
+      using: [...new Set([CORE_CAPABILITY, MAIL_CAPABILITY, ...using])],
       methodCalls: methodCalls.map(([name, args, callId]) => [name, { accountId, ...args }, callId]),
     };
     let response;
@@ -144,6 +156,9 @@ export function createRequester({ fetch, apiUrl, accountId }) {
     }
     const results = {};
     for (const [name, args, callId] of answer.methodResponses) {
+      if (Object.hasOwn(results, callId)) {
+        continue;
+      }
       if (name === "error") {
         throw new MethodError(`${callId}: ${args.description ?? args.type}`, args.type);
       }
