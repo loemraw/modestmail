@@ -1,0 +1,48 @@
+From: Casey Test <casey@example.test>
+To: Alice <alice@example.test>
+Subject: Workshop recap and notes
+Date: Wed, 02 Dec 2026 09:39:00 +0000
+Message-ID: <seed-08-workshop@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="workshop-mixed"
+
+--workshop-mixed
+Content-Type: multipart/related; boundary="workshop-related"; type="text/html"
+
+--workshop-related
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<html>
+<body>
+<p>Hi Alice,</p>
+<p>Thanks for coming to the workshop. Here is the chart we sketched at the end:</p>
+<p><img src="cid:workshop-chart@example.test" alt="Workshop chart" width="64" height="64"></p>
+<p>My notes are attached.</p>
+<p>Casey</p>
+</body>
+</html>
+
+--workshop-related
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <workshop-chart@example.test>
+Content-Disposition: inline
+
+iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAGUlEQVR42mPQqDjxYYsGJsmAVRRIMgxKHQASIGaB2gqTygAAAABJRU5ErkJggg==
+
+--workshop-related--
+
+--workshop-mixed
+Content-Type: text/plain; charset=utf-8; name="notes.txt"
+Content-Transfer-Encoding: 7bit
+Content-Disposition: attachment; filename="notes.txt"
+
+Workshop notes
+
+- Start with the smallest version that works.
+- Write down decisions where everyone can find them.
+- One owner per action item, with a date.
+- Next session: early January.
+
+--workshop-mixed--

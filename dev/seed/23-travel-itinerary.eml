@@ -1,0 +1,18 @@
+From: Travel Desk <travel@example.test>
+To: Alice <alice@example.test>
+Subject: Conference travel itinerary
+Date: Tue, 30 Sep 2025 07:59:00 +0000
+Message-ID: <seed-23-itinerary@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Your itinerary for the conference:
+
+  Outbound train   Mon 08:12, coach 5, seat 41
+  Hotel            3 nights, breakfast included
+  Return train     Thu 17:45, coach 3, seat 12
+
+Have a good trip.
+
+Travel Desk

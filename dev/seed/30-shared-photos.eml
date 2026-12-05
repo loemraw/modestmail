@@ -1,0 +1,67 @@
+From: Photo Share <photos@example.test>
+To: Alice <alice@example.test>
+Subject: Photos from the trip are ready
+Date: Sun, 22 Nov 2026 14:00:00 +0000
+Message-ID: <seed-30-shared-photos@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="photos-mixed"
+
+--photos-mixed
+Content-Type: multipart/related; boundary="photos-related"; type="text/html"
+
+--photos-related
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<html>
+<body>
+<p>Your photos from the trip are ready to view.</p>
+<p><img src="cid:photos-preview@example.test" alt="Preview" width="64" height="64"></p>
+<p><img src="cid:photos-snapshot@example.test" alt="Snapshot" width="64" height="64"></p>
+<p><img src="cid:photos-diagram@example.test" alt="Route" width="64" height="64"></p>
+<p><svg xmlns="http://www.w3.org/2000/svg" width="240" height="40" viewBox="0 0 240 40"><a href="https://example.com/" target="_self" rel="opener"><rect width="240" height="40" fill="#dde8f5"/><text x="12" y="26">Open the album</text></a></svg></p>
+<p><a href="https://example.com/" target="_self" rel="opener">See all photos</a></p>
+<img src="//example.com/pixel.gif" width="1" height="1">
+</body>
+</html>
+
+--photos-related
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <photos-preview@example.test>
+Content-Disposition: inline
+
+iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAGUlEQVR42mPQqDjxYYsGJsmAVRRIMgxKHQASIGaB2gqTygAAAABJRU5ErkJggg==
+
+--photos-related
+Content-Type: image/jpg
+Content-Transfer-Encoding: base64
+Content-ID: <photos-snapshot@example.test>
+Content-Disposition: inline; filename="snapshot.jpg"
+
+/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4p
+LSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09P
+T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAIAAgDASIA
+AhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAbEAEAAAcAAAAAAAAAAAAAAAAAFSQxUmSC
+kf/EABQBAQAAAAAAAAAAAAAAAAAAAAX/xAAWEQEBAQAAAAAAAAAAAAAAAAABABH/2gAMAwEAAhED
+EQA/AKJCF5e13KACgycDL//Z
+
+--photos-related
+Content-Type: image/svg+xml; name="route.svg"
+Content-Transfer-Encoding: 7bit
+Content-ID: <photos-diagram@example.test>
+Content-Disposition: inline; filename="route.svg"
+
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><script>alert(1)</script><circle cx="32" cy="32" r="24" fill="#3c6e47"/></svg>
+
+--photos-related--
+
+--photos-mixed
+Content-Type: text/html; charset=utf-8; name="album.html"
+Content-Transfer-Encoding: 7bit
+Content-Disposition: attachment; filename="album.html"
+
+<!DOCTYPE html>
+<html><body><script>alert(2)</script><p>Album</p></body></html>
+
+--photos-mixed--

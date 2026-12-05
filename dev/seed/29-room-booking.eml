@@ -1,0 +1,52 @@
+From: Library Rooms <rooms@example.test>
+To: Alice <alice@example.test>
+Subject: Study room booked for Thursday
+Date: Wed, 25 Nov 2026 10:00:00 +0000
+Message-ID: <seed-29-room-booking@example.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { height: 100%; }
+  body { min-height: 100vh; font-family: Arial, sans-serif; }
+</style>
+</head>
+<body>
+<h1>Your study room booking</h1>
+<p>Contents: <a href="#directions">Directions to the room</a></p>
+<p>Your booking is confirmed.</p>
+<p>Room 3, second floor, Thursday from 14:00 to 16:00.</p>
+<p>Please check in at the front desk when you arrive.</p>
+<h2>House rules</h2>
+<p>Keep your voice low: the rooms are not soundproof.</p>
+<p>Food is not allowed in the rooms. Drinks in closed bottles are fine.</p>
+<p>Leave the whiteboard clean for the next group.</p>
+<p>Put the chairs back around the table before you leave.</p>
+<p>Switch off the lights and the screen when you are done.</p>
+<p>Bookings are held for 15 minutes; after that the room may be given to someone else.</p>
+<p>You can book up to two hours a day and six hours a week.</p>
+<p>Cancel at least an hour ahead if your plans change, so others can use the room.</p>
+<h2>Equipment</h2>
+<p>Each room has a table for six, a whiteboard and a wall screen.</p>
+<p>The screen takes an HDMI cable; adapters can be borrowed from the front desk.</p>
+<p>Markers and erasers are in the drawer under the whiteboard.</p>
+<p>The wireless network is the library's guest network; the password is on the door.</p>
+<p>Power sockets are under the table, two on each side.</p>
+<h2>Accessibility</h2>
+<p>The second floor can be reached by the lift next to the main stairs.</p>
+<p>Room 3 has a height-adjustable table; the control is on its right leg.</p>
+<p>Hearing loops are available on request at the front desk.</p>
+<h2>Opening hours</h2>
+<p>Monday to Friday, 08:00 to 21:00.</p>
+<p>Saturday, 09:00 to 17:00.</p>
+<p>Sunday, 11:00 to 17:00.</p>
+<h2 id="directions">Directions</h2>
+<p>From the main entrance, walk past the front desk and take the lift or the stairs to the second floor.</p>
+<p>Turn left out of the lift. Room 3 is the third door on the right, opposite the windows.</p>
+</body>
+</html>

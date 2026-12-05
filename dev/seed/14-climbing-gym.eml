@@ -1,0 +1,21 @@
+From: Climbing Gym <gym@example.test>
+To: Alice <alice@example.test>
+Subject: Welcome to the climbing gym
+Date: Mon, 02 Nov 2026 16:59:00 +0000
+Message-ID: <seed-14-climbing-gym@example.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<html>
+<body>
+<h2>Welcome, Alice!</h2>
+<p>Your membership is active. A few things to know before your first visit:</p>
+<ul>
+<li>Bring your membership card or the code from this email.</li>
+<li>Rental shoes are free during your first month.</li>
+<li>The beginner class runs every Tuesday at 19:00.</li>
+</ul>
+<p>See you on the wall!</p>
+</body>
+</html>

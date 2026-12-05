@@ -69,12 +69,23 @@ modestmail is static files: serve the `web/` directory and put a `config.json` i
 
 There is no build step: the browser loads `web/` as it is.
 
+The dev server runs the page against a Stalwart in Docker, with a test account and seeded
+mail:
+
 ```sh
+python3 dev/stalwart.py up
 python3 dev/serve.py
 ```
 
-It serves `web/` at `http://127.0.0.1:8000`, with `dev/config.json` as `/config.json`.
-`--config` serves another config file and `--port` picks another port.
+- `dev/stalwart.py up` starts Stalwart on `127.0.0.1:28080`, sets it up with the account
+  `alice@example.test` (password `alice-dev-password`), and imports the mail in `dev/seed/`
+  into the account if it's empty. `down` removes the server with its data, `reset` is `down`
+  then `up`, and `seed` imports the seed mail even if the account already has mail.
+- `dev/serve.py` serves `web/` at `http://127.0.0.1:8000`, with `dev/config.json` as
+  `/config.json`, and passes every other request to Stalwart (but not WebSockets), so the page
+  and the server share one origin. `--config` serves another config file.
+
+Use `http://127.0.0.1:8000`, not `localhost`: it's the address Stalwart gives as its own.
 
 ## Tests
 
