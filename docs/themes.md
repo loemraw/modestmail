@@ -122,7 +122,7 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
             <p class="mm-email-cc">Cc: Riley Placeholder <riley@example.test></p>
           </header>
           <p class="mm-email-truncated">This email is too long to show in full.</p>
-          <button type="button" class="mm-load-images">Load images</button>
+          <button type="button" class="mm-load-images">Load remote content</button>
           <iframe class="mm-email-body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" title="Email from Jordan Example"></iframe>
           <ul class="mm-attachments" aria-label="Attachments">
             <li class="mm-attachment">
@@ -189,8 +189,8 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-email-cc`: the email's copied recipients, after "Cc:"; only an email with a Cc has it.
 - `.mm-email-truncated`: the note that the email is too long to show in full; only an email
   cut short has it.
-- `.mm-load-images`: the button that shows the email again with its images from the web; only
-  an email with such images has it, and pressing it removes it.
+- `.mm-load-images`: the Load remote content button, which shows the email again with its images
+  from the web; only an email with such images has it, and pressing it removes it.
 - `.mm-email-body`: the frame the email is shown in.
 - `.mm-attachments`: the list of the email's attachments, after its frame, in the order the
   server gives them; only an email with attachments has it.

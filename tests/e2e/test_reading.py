@@ -39,7 +39,7 @@ ONE_PIXEL_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
 TRACKER = "https://tracker.example.com"
-# Each way an email might load something from the web without Load images, and the parts of the
+# Each way an email might load something from the web without Load remote content, and the parts of the
 # frame's hook that keep the rest back until it.
 TRACKING_EMAIL = f"""<!DOCTYPE html>
 <html>
@@ -860,7 +860,7 @@ class LoadImagesTests(ReadingTestCase):
         support.open_inbox(page)
         support.open_thread(page, NEWSLETTER)
         expect(page.locator(".mm-load-images")).to_have_count(1)
-        expect(page.locator(".mm-load-images")).to_have_text("Load images")
+        expect(page.locator(".mm-load-images")).to_have_text("Load remote content")
 
         for subject in (LUNCH, TRAIL_MAP):
             support.open_thread(page, subject)
@@ -983,7 +983,7 @@ class FrameVisibilityTests(ReadingTestCase):
         page.locator(".mm-load-images").click()
         wait_for_loaded_images(page, NEWSLETTER_IMAGES)
 
-        # Only Load images hides a frame once it is shown, though its resize observer may change
+        # Only Load remote content hides a frame once it is shown, though its resize observer may change
         # its height before and after.
         log = self.visibility_log()
         self.assertIn(True, [entry["hidden"] for entry in log], log)
