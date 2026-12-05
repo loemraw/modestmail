@@ -2,6 +2,7 @@
 // the web until the person chooses Load images.
 
 import DOMPurify from "../vendor/purify.es.mjs";
+import { bodyImageParts, cidFromSrc, placeImages } from "./inline-images.js";
 import { bodyParts } from "./thread.js";
 
 // DOMPurify leaves out the body's colour attributes, which old mail sets its colours with.
@@ -21,6 +22,7 @@ const BASE_STYLE = [
   // email's body sets its link colours, which as attributes lose to any rule.
   ":where(body:not([link])) :where(a:any-link) { color: var(--link, LinkText); }",
   ".mm-text { white-space: pre-wrap; }",
+  ".mm-image { display: block; max-width: 100%; height: auto; }",
   // The frame takes the email's height, so the email can't take the frame's: an email sized to
   // the frame (height: 100%, min-height: 100vh) would never fit it. Whatever still overflows,
   // such as an element sized in vh, scrolls inside the frame.
@@ -29,6 +31,8 @@ const BASE_STYLE = [
 
 const APP_MARKER_PREFIX = "data-mm-";
 const REMOTE_PREFIX = "data-mm-remote-";
+const CID_MARKER = "data-mm-cid";
+const PART_MARKER = "data-mm-part";
 const REMOTE_ATTRIBUTES = ["src", "background", "poster", "srcset"];
 const LINK_ELEMENTS = new Set(["a", "area"]);
 const FRAGMENT_LINK = /^\s*#/;
@@ -102,7 +106,7 @@ function rewriteAttributes(element) {
     if (value === null || DATA_URL.test(value)) {
       continue;
     }
-    setAttribute.call(element, name === "src" && CID_URL.test(value) ? "data-mm-cid" : REMOTE_PREFIX + name, value);
+    setAttribute.call(element, name === "src" && CID_URL.test(value) ? CID_MARKER : REMOTE_PREFIX + name, value);
     removeAttribute.call(element, name);
   }
 
@@ -135,6 +139,14 @@ function plainTextBlock(target, text) {
   return block;
 }
 
+function bodyImage(target, part) {
+  const image = target.createElement("img");
+  image.className = "mm-image";
+  image.setAttribute(PART_MARKER, part.partId);
+  image.setAttribute("alt", part.name);
+  return image;
+}
+
 function copyAttributes(from, to, names = from.getAttributeNames()) {
   for (const name of names) {
     const value = from.getAttribute(name);
@@ -163,11 +175,42 @@ function buildContent(parts) {
       for (const child of body.childNodes) {
         content.body.append(content.importNode(child, true));
       }
+    } else if (part.kind === "image") {
+      content.body.append(bodyImage(content, part));
     } else {
       content.body.append(plainTextBlock(content, part.value));
     }
   }
   return content;
+}
+
+function referencedCids(content) {
+  const cids = new Set();
+  for (const element of content.querySelectorAll(`[${CID_MARKER}]`)) {
+    cids.add(cidFromSrc(element.getAttribute(CID_MARKER)));
+  }
+  return [...cids];
+}
+
+function removeBodyImages(content, partIds) {
+  for (const image of content.querySelectorAll(`[${PART_MARKER}]`)) {
+    if (partIds.has(image.getAttribute(PART_MARKER))) {
+      image.remove();
+    }
+  }
+}
+
+function showImageIn(doc, target, dataUrl) {
+  const [marker, isTarget] =
+    "cid" in target
+      ? [CID_MARKER, (value) => cidFromSrc(value) === target.cid]
+      : [PART_MARKER, (value) => value === target.partId];
+  for (const element of doc.querySelectorAll(`[${marker}]`)) {
+    if (isTarget(element.getAttribute(marker))) {
+      element.setAttribute("src", dataUrl);
+      element.removeAttribute(marker);
+    }
+  }
 }
 
 function hasWebImages(content) {
@@ -286,24 +329,39 @@ function fitToContent(frame) {
  * @property {HTMLIFrameElement} element The frame the email is shown in.
  * @property {boolean} hasWebImages Whether the email has images from the web, which aren't loaded.
  * @property {() => void} loadImages Shows the email again with its images from the web.
+ * @property {{bodyImages: Object[], cidImages: Map<string, Object>}} images Where the email's own
+ *   images show, as placeImages gives it: the parts shown as images in the body, and the part each
+ *   content id the email's cid: URLs name shows.
+ * @property {(target: {cid: string}|{partId: string}, dataUrl: string) => void} showImage Gives
+ *   dataUrl as their src to the elements target names: those whose cid: URL names target.cid, or
+ *   the image that stands for the body part target.partId. The frame isn't reloaded, and the
+ *   image stays when loadImages shows the email again.
  */
 
 /**
  * Shows an email's body: sanitised with DOMPurify, in a sandboxed frame that never runs
  * scripts and, until loadImages is called, loads nothing from the web. Links open in a new tab.
- * A plain-text email takes the theme's font, colours and colour scheme; an HTML email keeps
- * its own look on a light page, unless it declares it supports dark mode, when it follows the
- * page's colour scheme.
+ * Each of images.bodyImages is an image in its place among the body's parts, and each of
+ * images.cidImages shows only where the email's cid: URLs name it; all are empty until showImage
+ * gives them their src. A plain-text email takes the theme's font, colours and colour scheme; an
+ * HTML email keeps its own look on a light page, unless it declares it supports dark mode, when
+ * it follows the page's colour scheme.
  *
- * @param {Object} email With from, htmlBody and bodyValues.
+ * @param {Object} email With from, htmlBody, attachments and bodyValues.
+ * @param {Object} [options]
+ * @param {boolean} [options.canDownload] Whether the session gives parts a download URL; without
+ *   one the email shows none of its own images.
  * @returns {ShownEmail}
  * @throws {Error} The browser can't sanitise email.
  */
-export function showEmail(email) {
-  const parts = bodyParts(email);
+export function showEmail(email, { canDownload = false } = {}) {
+  const imagePartIds = new Set(bodyImageParts(email, { canDownload }).map((part) => part.partId));
+  const parts = bodyParts(email, { imagePartIds });
   const content = buildContent(parts);
+  const images = placeImages(email, referencedCids(content), { canDownload });
+  removeBodyImages(content, new Set([...images.cidImages.values()].map((part) => part.partId)));
   let useColours = null;
-  if (parts.every((part) => part.kind === "text")) {
+  if (!parts.some((part) => part.kind === "html")) {
     useColours = useThemeColours;
   } else if (declaresDarkSupport(parts, content)) {
     useColours = useSystemColours;
@@ -354,6 +412,14 @@ export function showEmail(email) {
       imagesAllowed = true;
       frame.style.visibility = "hidden";
       frame.srcdoc = skeleton(POLICY_WITH_IMAGES);
+    },
+    images,
+    showImage(target, dataUrl) {
+      showImageIn(content, target, dataUrl);
+      const shown = frame.contentDocument;
+      if (shown?.URL === "about:srcdoc") {
+        showImageIn(shown, target, dataUrl);
+      }
     },
   };
 }
