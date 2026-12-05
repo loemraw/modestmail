@@ -1,6 +1,9 @@
 """What the end-to-end tests share: the browser, the page's address and screenshots of failures."""
 
+import collections
+import json
 import os
+import re
 import sys
 import unittest
 
@@ -13,6 +16,7 @@ import stalwart  # noqa: E402
 
 APP_URL = stalwart.PUBLIC_URL + "/"
 USER = stalwart.USER
+JMAP_API = "**/jmap/"
 OUTPUT = "/output"
 TIMEOUT = 10_000
 
@@ -48,6 +52,72 @@ def open_app(page):
     """Opens the page and waits until it shows the connected account's name."""
     page.goto(APP_URL)
     expect(page.locator(".mm-account")).to_have_text(USER)
+
+
+def open_inbox(page):
+    """Opens the page and waits until the Inbox shows its threads, or says it has none."""
+    open_app(page)
+    page.locator(".mm-item, .mm-list-empty").first.wait_for(state="attached")
+
+
+InboxRow = collections.namedtuple("InboxRow", "subject unread count")
+
+
+def inbox_rows():
+    """The rows the seeded Inbox should list, newest first, as InboxRow.
+
+    A thread is the seed emails with the same subject once leading "Re: " is removed, and it is
+    listed if one of them is in the Inbox. Its row is its newest Inbox email, with the count of
+    all the thread's emails.
+    """
+    with open(os.path.join(stalwart.SEED_FOLDER, "index.json")) as file:
+        entries = json.load(file)
+    threads = collections.defaultdict(list)
+    for entry in entries:
+        threads[thread_name(entry["file"])].append(entry)
+    rows = []
+    for emails in threads.values():
+        in_inbox = [entry for entry in emails if entry["mailbox"] == "inbox"]
+        if not in_inbox:
+            continue
+        newest = max(in_inbox, key=lambda entry: stalwart.parse_iso_datetime(entry["receivedAt"]))
+        rows.append((stalwart.parse_iso_datetime(newest["receivedAt"]), InboxRow(
+            subject=seed_subject(newest["file"]),
+            unread="$seen" not in newest["keywords"],
+            count=len(emails),
+        )))
+    rows.sort(key=lambda row: row[0], reverse=True)
+    return [row for _, row in rows]
+
+
+def seed_subject(file_name):
+    with open(os.path.join(stalwart.SEED_FOLDER, file_name)) as file:
+        for line in file:
+            if line.lower().startswith("subject:"):
+                return line.split(":", 1)[1].strip()
+    raise ValueError(f"{file_name} has no Subject header")
+
+
+def thread_name(file_name):
+    return re.sub(r"^(re:\s*)+", "", seed_subject(file_name), flags=re.IGNORECASE).lower()
+
+
+def change_jmap_requests(page, change):
+    """Calls change(name, arguments) on every method call the page posts to the JMAP API.
+
+    change edits the arguments in place; the edited request is the one the server gets.
+    """
+
+    def edit(route):
+        if route.request.method != "POST":
+            route.fallback()
+            return
+        body = json.loads(route.request.post_data)
+        for name, arguments, _ in body["methodCalls"]:
+            change(name, arguments)
+        route.fallback(post_data=json.dumps(body))
+
+    page.route(JMAP_API, edit)
 
 
 def loaded_stylesheets(page):

@@ -43,9 +43,9 @@ dark setting.
 | `--font-mono` | Code. |
 | `--base-size` | The root font size, as a percentage. |
 | `--leading` | Line height. |
-| `--text-small` | The account's name in the header. |
+| `--text-small` | The account's name in the header, and a row's count, date and preview. |
 | `--text-body` | Body text. |
-| `--text-h3`, `--text-h2`, `--text-h1` | Heading sizes: the header's title uses `--text-h3`, the screens before the app `--text-h1`. `--text-h2` and `--text-h1` come down a step below 40rem. |
+| `--text-h3`, `--text-h2`, `--text-h1` | Heading sizes: the header's title and the list's title use `--text-h3`, the screens before the app `--text-h1`. `--text-h2` and `--text-h1` come down a step below 40rem. |
 
 ### Space and size
 
@@ -64,7 +64,7 @@ dark setting.
 |---|---|
 | `--page` | What everything sits on. |
 | `--text` | Words, and the lines that matter. |
-| `--muted` | Words that support other words: the account's name in the header, switched-off buttons and inputs. |
+| `--muted` | Words that support other words: the account's name in the header, a row's count, date and preview, the empty Inbox's message and the limit note, switched-off buttons and inputs. |
 | `--line` | Lines that separate. |
 | `--surface` | Something under the pointer, or switched off. |
 | `--link`, `--link-hover` | Links. |
@@ -75,7 +75,7 @@ dark setting.
 
 | Variable | For |
 |---|---|
-| `--rule` | 1px in `--line`: between the panes. |
+| `--rule` | 1px in `--line`: between the panes and between rows. |
 | `--rule-strong` | 2px in `--text`: around buttons and inputs. |
 
 Corners are square and nothing casts a shadow.
@@ -92,7 +92,19 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
     <p class="mm-account">alice@example.test</p>
   </header>
   <div class="mm-main">
-    <section class="mm-list-pane" aria-label="Threads"></section>
+    <section class="mm-list-pane" aria-label="Threads">
+      <h2 class="mm-list-title">Inbox</h2>
+      <ul class="mm-list">
+        <li class="mm-item is-unread" data-thread-id="t1">
+          <span class="mm-row-from">Casey Test</span>
+          <span class="mm-row-count">3</span>
+          <time class="mm-row-date" datetime="2026-12-04T17:46:00Z">5:46 PM</time>
+          <span class="mm-row-subject">Offsite agenda</span>
+          <span class="mm-row-preview">Looks good to me. Could we move the roadmap session…</span>
+        </li>
+      </ul>
+      <button type="button" class="mm-more">Show more</button>
+    </section>
     <section class="mm-reader" aria-label="Thread"></section>
   </div>
 </div>
@@ -104,6 +116,22 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-account`: the name of the account the page is connected to, in the header.
 - `.mm-main`: holds the two panes.
 - `.mm-list-pane`: the pane on the left.
+- `.mm-list-title`: the heading of the list, the name of the mailbox it shows.
+- `.mm-list`: the list of threads.
+- `.mm-item`: one thread in the list, shown as its newest email in the Inbox: that email's
+  sender, date, subject and preview. It carries `data-thread-id`, and the state class
+  `is-unread` while that email is unread. It holds the five parts below.
+- `.mm-row-from`: who sent the thread's newest email in the Inbox.
+- `.mm-row-count`: how many emails the thread holds; only threads with more than one have it.
+- `.mm-row-date`: when the newest email arrived, a `<time>` whose `datetime` is the full date.
+- `.mm-row-subject`: the newest email's subject.
+- `.mm-row-preview`: the start of the newest email's text.
+- `.mm-list-empty`: the message that stands in place of the list when the mailbox has no mail.
+- `.mm-list-limit`: the note after the list, in place of the button, when the server won't give
+  more threads than are shown.
+- `.mm-more`: the button after the list, there while the mailbox has threads the list doesn't
+  show. It loads the next of the newest threads, and is marked `aria-disabled="true"` while it
+  loads.
 - `.mm-reader`: the pane on the right.
 - `.mm-screen`: the screens shown before the app, such as one saying the page can't start: a
   heading, a paragraph and a button.
@@ -111,7 +139,10 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 ### Layout
 
 `core/core.css` puts the list pane (between 18rem and 26rem) and the reader (the rest) side by
-side, each scrolling on its own. At 48rem and narrower the reader is hidden.
+side, each scrolling on its own. At 48rem and narrower the reader is hidden. A row of the list is a
+grid: the sender and, right after it, the count on the first line, with the date at the end of
+that line, then the subject, then the preview, the sender, subject and preview each cut short
+with an ellipsis.
 
 ## Writing a theme
 

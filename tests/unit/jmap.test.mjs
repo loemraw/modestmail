@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchSession, RequestRefused } from "../../web/core/jmap.js";
+import { createRequester, fetchSession, MethodError, RequestRefused } from "../../web/core/jmap.js";
 
 const sessionUrl = "https://mail.example.test/.well-known/jmap";
 
@@ -8,6 +8,7 @@ const session = {
   username: "alice@example.test",
   primaryAccounts: { "urn:ietf:params:jmap:mail": "a1" },
   accounts: { a1: { name: "alice@example.test" } },
+  apiUrl: "https://mail.example.test/jmap/",
 };
 
 const answering = (body, status = 200) => async () => new Response(body, { status });
@@ -20,7 +21,7 @@ test("fetchSession fetches the session URL with no options and returns the usern
   };
   const result = await fetchSession({ fetch, sessionUrl });
   assert.deepEqual(calls, [[sessionUrl]]);
-  assert.deepEqual(result, { username: "alice@example.test", accountId: "a1", raw: session });
+  assert.deepEqual(result, { username: "alice@example.test", accountId: "a1", apiUrl: "https://mail.example.test/jmap/", maxObjectsInGet: 500, raw: session });
 });
 
 test("fetchSession throws RequestRefused on 401 and on 403", async () => {
@@ -68,4 +69,125 @@ test("fetchSession treats an anonymous session as a refusal", async () => {
 test("fetchSession returns an empty username when the session has none", async () => {
   const { username } = await fetchSession({ fetch: answering(JSON.stringify({ ...session, username: undefined })), sessionUrl });
   assert.equal(username, "");
+});
+
+test("fetchSession resolves a relative API URL against the session URL", async () => {
+  const body = JSON.stringify({ ...session, apiUrl: "/jmap/api" });
+  const result = await fetchSession({ fetch: answering(body), sessionUrl });
+  assert.equal(result.apiUrl, "https://mail.example.test/jmap/api");
+});
+
+test("fetchSession refuses a session without an API URL", async () => {
+  for (const apiUrl of [undefined, "", 7, "http://["]) {
+    const body = JSON.stringify({ ...session, apiUrl });
+    await assert.rejects(fetchSession({ fetch: answering(body), sessionUrl }), /has no API URL/, String(apiUrl));
+  }
+});
+
+test("fetchSession returns the server's maxObjectsInGet", async () => {
+  const body = JSON.stringify({ ...session, capabilities: { "urn:ietf:params:jmap:core": { maxObjectsInGet: 20 } } });
+  assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).maxObjectsInGet, 20);
+});
+
+test("fetchSession uses 500 when the server sends no maxObjectsInGet or an invalid one", async () => {
+  for (const value of [undefined, 0, -3, "x", 1.5]) {
+    const body = JSON.stringify({ ...session, capabilities: { "urn:ietf:params:jmap:core": { maxObjectsInGet: value } } });
+    assert.equal((await fetchSession({ fetch: answering(body), sessionUrl })).maxObjectsInGet, 500, String(value));
+  }
+});
+
+const apiUrl = "https://mail.example.test/jmap/";
+
+function recordingFetch(body, status = 200) {
+  const calls = [];
+  const fetch = async (...args) => {
+    calls.push(args);
+    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  };
+  return { fetch, calls };
+}
+
+const methodResponses = (...responses) => ({ methodResponses: responses, sessionState: "s" });
+
+test("the requester posts the calls to the API URL with the capabilities and the account id added", async () => {
+  const { fetch, calls } = recordingFetch(methodResponses(["Mailbox/get", { list: [] }, "m"]));
+  await createRequester({ fetch, apiUrl, accountId: "a1" })([["Mailbox/get", { ids: null }, "m"]]);
+  assert.equal(calls.length, 1);
+  const [url, options] = calls[0];
+  assert.equal(url, apiUrl);
+  assert.equal(options.method, "POST");
+  assert.deepEqual(options.headers, { "Content-Type": "application/json", Accept: "application/json" });
+  assert.deepEqual(JSON.parse(options.body), {
+    using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
+    methodCalls: [["Mailbox/get", { ids: null, accountId: "a1" }, "m"]],
+  });
+});
+
+test("the requester keeps an account id the call names", async () => {
+  const { fetch, calls } = recordingFetch(methodResponses(["Mailbox/get", {}, "m"]));
+  await createRequester({ fetch, apiUrl, accountId: "a1" })([["Mailbox/get", { accountId: "a2" }, "m"]]);
+  assert.equal(JSON.parse(calls[0][1].body).methodCalls[0][1].accountId, "a2");
+});
+
+test("the requester doesn't change the calls it is given", async () => {
+  const { fetch } = recordingFetch(methodResponses(["Mailbox/get", {}, "m"]));
+  const calls = [["Mailbox/get", { ids: null }, "m"]];
+  await createRequester({ fetch, apiUrl, accountId: "a1" })(calls);
+  assert.deepEqual(calls, [["Mailbox/get", { ids: null }, "m"]]);
+});
+
+test("the requester returns each response's arguments by call id", async () => {
+  const { fetch } = recordingFetch(methodResponses(["Mailbox/query", { ids: ["i1"] }, "inbox"], ["Mailbox/get", { list: [] }, "boxes"]));
+  const result = await createRequester({ fetch, apiUrl, accountId: "a1" })([]);
+  assert.deepEqual(result, { inbox: { ids: ["i1"] }, boxes: { list: [] } });
+});
+
+test("the requester throws a MethodError with the error's type and description", async () => {
+  const { fetch } = recordingFetch(methodResponses(["error", { type: "invalidArguments", description: "bad filter" }, "q"]));
+  await assert.rejects(createRequester({ fetch, apiUrl, accountId: "a1" })([]), (error) => {
+    assert.ok(error instanceof MethodError);
+    assert.equal(error.type, "invalidArguments");
+    assert.equal(error.message, "q: bad filter");
+    return true;
+  });
+});
+
+test("a MethodError without a description says its type", async () => {
+  const { fetch } = recordingFetch(methodResponses(["error", { type: "serverFail" }, "q"]));
+  await assert.rejects(createRequester({ fetch, apiUrl, accountId: "a1" })([]), { message: "q: serverFail" });
+});
+
+test("the requester throws RequestRefused on 401 and on 403", async () => {
+  for (const status of [401, 403]) {
+    const { fetch } = recordingFetch("", status);
+    await assert.rejects(createRequester({ fetch, apiUrl, accountId: "a1" })([]), (error) => error instanceof RequestRefused, String(status));
+  }
+});
+
+test("the requester adds a problem's detail to an HTTP error's message", async () => {
+  const { fetch } = recordingFetch({ type: "urn:ietf:params:jmap:error:limit", detail: "Too many calls." }, 500);
+  await assert.rejects(createRequester({ fetch, apiUrl, accountId: "a1" })([]), { message: `${apiUrl} answered HTTP 500: Too many calls.` });
+});
+
+test("the requester explains an HTTP error that has no detail", async () => {
+  const { fetch } = recordingFetch("<html>", 502);
+  await assert.rejects(createRequester({ fetch, apiUrl, accountId: "a1" })([]), { message: `${apiUrl} answered HTTP 502.` });
+});
+
+test("the requester refuses an answer that isn't JMAP method responses", async () => {
+  for (const body of ["<html>", "{}", "null", '{"methodResponses": 1}']) {
+    const { fetch } = recordingFetch(body);
+    await assert.rejects(createRequester({ fetch, apiUrl, accountId: "a1" })([]), /didn't answer with JMAP method responses/, body);
+  }
+});
+
+test("the requester names the URL and the cause when fetch throws", async () => {
+  const fetch = async () => {
+    throw new TypeError("network down");
+  };
+  await assert.rejects(createRequester({ fetch, apiUrl, accountId: "a1" })([]), (error) => {
+    assert.ok(error.message.startsWith(`Couldn't reach ${apiUrl} (network down)`));
+    assert.match(error.message, /reloading the page/);
+    return true;
+  });
 });

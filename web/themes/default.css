@@ -319,6 +319,48 @@
     padding: 0 var(--space-3);
   }
 
+  /* The thread list: a title, then a row for each thread; the unread ones are bold. */
+  .mm-list-title {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-h3);
+  }
+
+  .mm-list {
+    margin: 0;
+    padding: 0;
+  }
+
+  .mm-item {
+    max-width: none;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    column-gap: var(--space-2);
+    border-bottom: var(--rule);
+  }
+
+  .mm-row-count,
+  .mm-row-date,
+  .mm-row-preview {
+    font-size: var(--text-small);
+    color: var(--muted);
+  }
+
+  .mm-item.is-unread :is(.mm-row-from, .mm-row-subject) {
+    font-weight: 700;
+  }
+
+  .mm-list-empty,
+  .mm-list-limit {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    color: var(--muted);
+  }
+
+  .mm-more {
+    margin: var(--space-3);
+  }
+
   @media (max-width: 48rem) {
     .mm-list-pane {
       border-right: 0;

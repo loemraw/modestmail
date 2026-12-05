@@ -1,6 +1,8 @@
-// The JMAP session (RFC 8620). Requests carry the site's cookies; whoever is in front of the mail
-// server adds its credentials.
+// The JMAP session and method calls (RFC 8620). Requests carry the site's cookies; whoever is in
+// front of the mail server adds its credentials.
 
+const CORE_CAPABILITY = "urn:ietf:params:jmap:core";
+const DEFAULT_MAX_OBJECTS_IN_GET = 500;
 const MAIL_CAPABILITY = "urn:ietf:params:jmap:mail";
 
 /**
@@ -11,10 +13,33 @@ export class RequestRefused extends Error {
   name = "RequestRefused";
 }
 
+/** A JMAP method answered with an error (RFC 8620, section 3.6.2). */
+export class MethodError extends Error {
+  name = "MethodError";
+
+  /**
+   * @param {string} message
+   * @param {string} type The error's type, such as "invalidArguments".
+   */
+  constructor(message, type) {
+    super(message);
+    this.type = type;
+  }
+}
+
+function unreachable(url, error) {
+  return new Error(
+    `Couldn't reach ${url} (${error.message}). If the site's sign-in has expired, reloading the page signs you in again.`,
+  );
+}
+
 /**
  * @typedef {Object} Session
  * @property {string} username The account's name, or "" if the server didn't send one.
  * @property {string} accountId The id of the primary mail account.
+ * @property {string} apiUrl The absolute URL method calls are posted to.
+ * @property {number} maxObjectsInGet How many objects one get or result reference may ask for: the
+ *   server's limit, or 500 if it doesn't say.
  * @property {Object} raw The parsed session as the server sent it.
  */
 
@@ -33,9 +58,7 @@ export async function fetchSession({ fetch, sessionUrl }) {
   try {
     response = await fetch(sessionUrl);
   } catch (error) {
-    throw new Error(
-      `Couldn't reach ${sessionUrl} (${error.message}). If the site's sign-in has expired, reloading the page signs you in again.`,
-    );
+    throw unreachable(sessionUrl, error);
   }
   if (response.status === 401 || response.status === 403) {
     throw new RequestRefused("The mail server refused the request.");
@@ -59,9 +82,73 @@ export async function fetchSession({ fetch, sessionUrl }) {
     }
     throw new Error("The mail server's JMAP session has no mail account.");
   }
+  let apiUrl;
+  try {
+    apiUrl = new URL(session.apiUrl, sessionUrl).href;
+  } catch {
+    apiUrl = "";
+  }
+  if (typeof session.apiUrl !== "string" || session.apiUrl === "" || apiUrl === "") {
+    throw new Error("The mail server's JMAP session has no API URL.");
+  }
+  const maxObjectsInGet = session.capabilities?.[CORE_CAPABILITY]?.maxObjectsInGet;
   return {
     username: typeof session.username === "string" ? session.username : "",
     accountId,
+    apiUrl,
+    maxObjectsInGet: Number.isInteger(maxObjectsInGet) && maxObjectsInGet > 0 ? maxObjectsInGet : DEFAULT_MAX_OBJECTS_IN_GET,
     raw: session,
+  };
+}
+
+/**
+ * Creates the function that sends JMAP method calls.
+ *
+ * @param {Object} options
+ * @param {typeof fetch} options.fetch
+ * @param {string} options.apiUrl The session's API URL.
+ * @param {string} options.accountId Added to every call's arguments that don't name an account.
+ * @returns {(methodCalls: Array<[string, Object, string]>) => Promise<Object<string, Object>>}
+ *   Sends `[name, arguments, callId]` calls in one request and resolves to each call's response
+ *   arguments by call id.
+ * @throws {RequestRefused} The server answered 401 or 403.
+ * @throws {MethodError} A method answered with an error.
+ * @throws {Error} The server can't be reached, or didn't answer with method responses.
+ */
+export function createRequester({ fetch, apiUrl, accountId }) {
+  return async function request(methodCalls) {
+    const body = {
+      using: [CORE_CAPABILITY, MAIL_CAPABILITY],
+      methodCalls: methodCalls.map(([name, args, callId]) => [name, { accountId, ...args }, callId]),
+    };
+    let response;
+    try {
+      response = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      throw unreachable(apiUrl, error);
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new RequestRefused("The mail server refused the request.");
+    }
+    const answer = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = typeof answer?.detail === "string" ? answer.detail : "";
+      throw new Error(`${apiUrl} answered HTTP ${response.status}${detail ? `: ${detail}` : "."}`);
+    }
+    if (!Array.isArray(answer?.methodResponses)) {
+      throw new Error(`${apiUrl} didn't answer with JMAP method responses.`);
+    }
+    const results = {};
+    for (const [name, args, callId] of answer.methodResponses) {
+      if (name === "error") {
+        throw new MethodError(`${callId}: ${args.description ?? args.type}`, args.type);
+      }
+      results[callId] = args;
+    }
+    return results;
   };
 }

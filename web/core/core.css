@@ -49,6 +49,52 @@
     overflow: auto;
   }
 
+  /* ---------- The thread list ---------- */
+
+  .mm-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .mm-item {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) auto 1fr auto;
+    grid-template-areas:
+      "from count . date"
+      "subject subject subject subject"
+      "preview preview preview preview";
+  }
+
+  .mm-row-from {
+    grid-area: from;
+  }
+
+  .mm-row-count {
+    grid-area: count;
+  }
+
+  .mm-row-date {
+    grid-area: date;
+  }
+
+  .mm-row-subject {
+    grid-area: subject;
+  }
+
+  .mm-row-preview {
+    grid-area: preview;
+  }
+
+  .mm-row-from,
+  .mm-row-subject,
+  .mm-row-preview {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   /* ---------- Narrow screens: the list alone ---------- */
 
   @media (max-width: 48rem) {
