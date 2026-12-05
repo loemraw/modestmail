@@ -17,6 +17,21 @@ def assert_rows_line_up_with_the_pane(test, page):
     test.assertEqual(item["width"], pane.evaluate("e => e.clientWidth"))
 
 
+def page_colour(page, variable):
+    """The colour a CSS variable resolves to on the page, as getComputedStyle writes colours."""
+    return page.evaluate(
+        """(variable) => {
+            const probe = document.createElement("span");
+            probe.style.color = `var(${variable})`;
+            document.body.append(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+        }""",
+        variable,
+    )
+
+
 class InboxTests(support.PageTestCase):
     def subjects(self):
         return self.page.locator(".mm-row-subject").all_inner_texts()
@@ -27,14 +42,17 @@ class InboxTests(support.PageTestCase):
         self.assertEqual(self.subjects(), [row.subject for row in support.inbox_rows()])
         expect(self.page.locator(".mm-more")).to_have_count(0)
 
-    def test_unread_threads_are_marked_unread(self):
+    def test_unread_threads_are_bold_and_read_threads_muted(self):
         support.open_inbox(self.page)
 
+        text, muted = page_colour(self.page, "--text"), page_colour(self.page, "--muted")
+        self.assertNotEqual(text, muted)
         items = self.page.locator(".mm-item")
         for index, row in enumerate(support.inbox_rows()):
-            weight = "700" if row.unread else "400"
-            expect(items.nth(index).locator(".mm-row-from")).to_have_css("font-weight", weight)
-            expect(items.nth(index).locator(".mm-row-subject")).to_have_css("font-weight", weight)
+            weight, colour = ("700", text) if row.unread else ("400", muted)
+            for part in (".mm-row-from", ".mm-row-subject"):
+                expect(items.nth(index).locator(part)).to_have_css("font-weight", weight)
+                expect(items.nth(index).locator(part)).to_have_css("color", colour)
         unread = self.page.locator(".mm-item.is-unread .mm-row-subject").all_inner_texts()
         self.assertEqual(set(unread), {row.subject for row in support.inbox_rows() if row.unread})
         self.assertEqual(len(unread), len(set(unread)))

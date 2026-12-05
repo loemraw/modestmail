@@ -319,7 +319,8 @@
     padding: 0 var(--space-3);
   }
 
-  /* The thread list: a title, then a row for each thread; the unread ones are bold. */
+  /* The thread list: a title, then a row for each thread. Unread threads are bold, read ones
+     muted. */
   .mm-list-title {
     margin: 0;
     padding: var(--space-2) var(--space-3);
@@ -348,6 +349,10 @@
 
   .mm-item.is-unread :is(.mm-row-from, .mm-row-subject) {
     font-weight: 700;
+  }
+
+  .mm-item:not(.is-unread) :is(.mm-row-from, .mm-row-subject) {
+    color: var(--muted);
   }
 
   .mm-list-empty,
