@@ -52,16 +52,25 @@ again. Metadata is deleted with its email or folder.
 
 ```json
 {
-  "themes": ["themes/default.css"]
+  "themes": ["themes/default.css"],
+  "plugins": [
+    "plugins/hello.js",
+    { "module": "plugins/greeting.js", "options": { "greeting": "Good morning" } }
+  ]
 }
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
 | `themes` | `["themes/default.css"]` | Stylesheets added in order, as paths relative to `config.json`. |
+| `plugins` | `[]` | Plugins started in order. Each is a path relative to `config.json`, or an object with that path under `module` and the plugin's options under `options`. |
 
 Keys modestmail doesn't know are ignored. A key with the wrong type stops the page with a
 message naming the key.
+
+Plugins start in order once the page has connected to the mail server, before the Inbox shows.
+A plugin that doesn't start is named in a notice, and the others start all the same.
+[docs/plugins.md](docs/plugins.md) says how to write one.
 
 ## Deploying
 

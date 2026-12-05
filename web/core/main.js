@@ -1,10 +1,12 @@
-// The boot sequence: config, then themes, then the JMAP session, then the app's frame and the Inbox,
-// then the thread the address names. When the page can't start, a screen says why.
+// The boot sequence: config, then themes, then the JMAP session, then the app's frame, the plugins
+// and the Inbox, then the thread the address names. When the page can't start, a screen says why.
 
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
 import { showEmail } from "./email-frame.js";
 import { createRequester, fetchSession, RequestRefused } from "./jmap.js";
+import { createNotices } from "./notices.js";
+import { pluginProblem, startPlugins } from "./plugins.js";
 import { bodyParts, fetchThread, formatAddressList, formatEmailDate, threadHash, threadIdFromHash } from "./thread.js";
 import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE } from "./threads.js";
 
@@ -52,25 +54,26 @@ function loadThemes(urls) {
   return Promise.all(loaded);
 }
 
+// Returns the app's notices.
 function showFrame(session) {
-  root.replaceChildren(
+  const app = h(
+    "div",
+    { class: "mm-app" },
+    h(
+      "header",
+      { class: "mm-header" },
+      h("h1", { class: "mm-title" }, "modestmail"),
+      h("p", { class: "mm-account" }, session.username),
+    ),
     h(
       "div",
-      { class: "mm-app" },
-      h(
-        "header",
-        { class: "mm-header" },
-        h("h1", { class: "mm-title" }, "modestmail"),
-        h("p", { class: "mm-account" }, session.username),
-      ),
-      h(
-        "div",
-        { class: "mm-main" },
-        h("section", { class: "mm-list-pane", "aria-label": "Threads" }),
-        h("section", { class: "mm-reader", "aria-label": "Thread" }),
-      ),
+      { class: "mm-main" },
+      h("section", { class: "mm-list-pane", "aria-label": "Threads" }),
+      h("section", { class: "mm-reader", "aria-label": "Thread" }),
     ),
   );
+  root.replaceChildren(app);
+  return createNotices(app);
 }
 
 function listPane() {
@@ -334,7 +337,15 @@ async function boot() {
     return;
   }
   const request = createRequester({ fetch: (...args) => fetch(...args), apiUrl: session.apiUrl, accountId: session.accountId });
-  showFrame(session);
+  const notices = showFrame(session);
+  await startPlugins(config.plugins, {
+    importModule: (url) => import(url),
+    createApi: () => ({ account: { username: session.username } }),
+    reportProblem: (problem) => {
+      notices.show(pluginProblem(problem));
+    },
+    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
   await showInbox(request, session.maxObjectsInGet);
 }
 

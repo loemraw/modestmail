@@ -76,7 +76,7 @@ dark setting.
 | Variable | For |
 |---|---|
 | `--rule` | 1px in `--line`: between the panes, between rows and between the emails of a thread. |
-| `--rule-strong` | 2px in `--text`: around buttons and inputs. |
+| `--rule-strong` | 2px in `--text`: around buttons, inputs and notices. |
 
 Corners are square and nothing casts a shadow.
 
@@ -127,6 +127,12 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
       </article>
     </section>
   </div>
+  <section class="mm-notices" aria-label="Notices">
+    <div class="mm-notice" role="alert">
+      <p class="mm-notice-text">The plugin plugins/hello.js didn't start: it doesn't export a function as its default</p>
+      <button type="button" class="mm-notice-dismiss">Dismiss</button>
+    </div>
+  </section>
 </div>
 ```
 
@@ -180,6 +186,12 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-email-body`: the frame the email is shown in.
 - `.mm-email-problem`: the note an email that can't be shown holds instead, saying why. The
   thread's other emails still show.
+- `.mm-notices`: the notices, below the panes, oldest first. It is always in the app, empty
+  while there are none.
+- `.mm-notice`: one notice, such as one naming a plugin that didn't start. It stays until it's
+  dismissed.
+- `.mm-notice-text`: what the notice says.
+- `.mm-notice-dismiss`: the button that dismisses the notice.
 - `.mm-screen`: the screens shown before the app, such as one saying the page can't start: a
   heading, a paragraph and a button.
 
@@ -192,6 +204,11 @@ the list, `.mm-row`, is a grid: the sender and, right after it, the count on the
 the date at the end of that line, then the subject, then the preview, the sender, subject and
 preview each cut short with an ellipsis. Each email's frame is as wide as the reader and as tall
 as the email.
+
+The notices sit below the panes, which shrink to make room for them. They stack one above the
+other and centred, each 40rem wide or the window's width less 2rem, whichever is narrower, with
+its text before the button. The notices take at most 40% of the window's height and scroll past
+that. With none, the area is hidden.
 
 ### The email frame
 
