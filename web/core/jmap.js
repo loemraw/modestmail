@@ -45,6 +45,8 @@ function unreachable(url, error) {
  *   server's limit, or 500 if it doesn't say.
  * @property {boolean} canSend Whether the server offers sending mail: its capabilities include
  *   submission.
+ * @property {string} downloadUrl The session's downloadUrl template as the server sent it, or "" if
+ *   it sent none.
  * @property {Object} raw The parsed session as the server sent it.
  */
 
@@ -103,8 +105,25 @@ export async function fetchSession({ fetch, sessionUrl }) {
     apiUrl,
     maxObjectsInGet: Number.isInteger(maxObjectsInGet) && maxObjectsInGet > 0 ? maxObjectsInGet : DEFAULT_MAX_OBJECTS_IN_GET,
     canSend: Object.hasOwn(session.capabilities ?? {}, SUBMISSION_CAPABILITY),
+    downloadUrl: typeof session.downloadUrl === "string" ? session.downloadUrl : "",
     raw: session,
   };
+}
+
+/**
+ * Fills in one of the session's URL templates, such as its downloadUrl (RFC 8620, section 2):
+ * each {name} that values has becomes its value, percent-encoded.
+ *
+ * @param {string} template
+ * @param {Object<string, string>} values
+ * @param {string} baseUrl The session's URL, which a relative template is resolved against.
+ * @returns {string} The absolute URL.
+ */
+export function fillUrlTemplate(template, values, baseUrl) {
+  const filled = template.replace(/\{(\w+)\}/g, (placeholder, name) =>
+    Object.hasOwn(values, name) ? encodeURIComponent(values[name]) : placeholder,
+  );
+  return new URL(filled, baseUrl).href;
 }
 
 /**

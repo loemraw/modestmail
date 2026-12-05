@@ -108,6 +108,33 @@
     width: 100%;
   }
 
+  .mm-attachments {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .mm-attachment {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mm-attachment-link {
+    display: inline-flex;
+    align-items: baseline;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .mm-attachment-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .mm-attachment-size {
+    flex: none;
+    white-space: nowrap;
+  }
+
   /* ---------- Notices: over the panes, in their top right corner ---------- */
 
   /* The area shares the panes' grid cell, so it covers them; around and between the notices,

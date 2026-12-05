@@ -5,10 +5,10 @@ import { openComposer } from "./composer.js";
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
 import { showEmail } from "./email-frame.js";
-import { createRequester, fetchSession, RequestRefused } from "./jmap.js";
+import { createRequester, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
 import { createNotices } from "./notices.js";
 import { pluginProblem, startPlugins } from "./plugins.js";
-import { bodyParts, fetchThread, formatAddressList, formatEmailDate, threadHash, threadIdFromHash } from "./thread.js";
+import { bodyParts, fetchThread, formatAddressList, formatEmailDate, formatSize, threadHash, threadIdFromHash } from "./thread.js";
 import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE } from "./threads.js";
 
 const root = document.getElementById("app");
@@ -159,7 +159,7 @@ function showList(inbox, page, limit) {
   updateListEnd(inbox, page, limit, button);
 }
 
-async function showInbox(request, maxObjectsInGet) {
+async function showInbox(request, maxObjectsInGet, attachmentUrl) {
   try {
     const mailboxId = await findInbox(request);
     const limit = Math.min(PAGE_SIZE, maxObjectsInGet);
@@ -169,7 +169,7 @@ async function showInbox(request, maxObjectsInGet) {
     showConnectionProblem(error);
     return;
   }
-  const followHash = () => showThreadFromHash(request);
+  const followHash = () => showThreadFromHash(request, attachmentUrl);
   window.addEventListener("hashchange", followHash);
   followHash();
 }
@@ -200,7 +200,22 @@ function showReaderNote(text) {
   showInReader(h("p", { class: "mm-reader-note" }, text));
 }
 
-function buildEmail(email) {
+function buildAttachment(part, attachmentUrl) {
+  const href = attachmentUrl(part);
+  return h(
+    "li",
+    { class: "mm-attachment" },
+    h(
+      "a",
+      { class: "mm-attachment-link", href, download: href !== null && (part.name || "attachment") },
+      h("span", { class: "mm-attachment-name" }, part.name || "Attachment"),
+      " ",
+      h("span", { class: "mm-attachment-size" }, formatSize(part.size)),
+    ),
+  );
+}
+
+function buildEmail(email, attachmentUrl) {
   const shown = showEmail(email);
   const sender = email.from?.[0];
   const truncated = bodyParts(email).some((part) => part.truncated);
@@ -237,12 +252,18 @@ function buildEmail(email) {
     truncated && h("p", { class: "mm-email-truncated" }, "This email is too long to show in full."),
     loadImagesButton,
     shown.element,
+    email.attachments?.length > 0 &&
+      h(
+        "ul",
+        { class: "mm-attachments", "aria-label": "Attachments" },
+        email.attachments.map((part) => buildAttachment(part, attachmentUrl)),
+      ),
   );
 }
 
-function buildEmailOrProblem(email) {
+function buildEmailOrProblem(email, attachmentUrl) {
   try {
-    return buildEmail(email);
+    return buildEmail(email, attachmentUrl);
   } catch (error) {
     return h(
       "section",
@@ -252,7 +273,7 @@ function buildEmailOrProblem(email) {
   }
 }
 
-function buildThread(thread) {
+function buildThread(thread, attachmentUrl) {
   return h(
     "article",
     { class: "mm-thread" },
@@ -261,7 +282,7 @@ function buildThread(thread) {
       { class: "mm-thread-header" },
       h("h2", { class: "mm-thread-subject" }, thread.emails[0]?.subject || "(no subject)"),
     ),
-    thread.emails.map(buildEmailOrProblem),
+    thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl)),
   );
 }
 
@@ -271,7 +292,7 @@ function isCurrent(turn) {
   return turn === readerTurn && reader() !== null;
 }
 
-async function openThread(request, threadId) {
+async function openThread(request, threadId, attachmentUrl) {
   const turn = ++readerTurn;
   openThreadId = threadId;
   root.querySelector(".mm-app").classList.add("is-reading");
@@ -286,7 +307,7 @@ async function openThread(request, threadId) {
       showReaderNote("This thread no longer exists.");
       return;
     }
-    showInReader(buildThread(thread));
+    showInReader(buildThread(thread, attachmentUrl));
   } catch (error) {
     if (!isCurrent(turn)) {
       return;
@@ -307,7 +328,7 @@ function closeThread() {
   reader().replaceChildren();
 }
 
-function showThreadFromHash(request) {
+function showThreadFromHash(request, attachmentUrl) {
   // A screen saying the page can't go on may have taken the app's place.
   if (!reader()) {
     return;
@@ -316,8 +337,14 @@ function showThreadFromHash(request) {
   if (threadId === null) {
     closeThread();
   } else {
-    openThread(request, threadId);
+    openThread(request, threadId, attachmentUrl);
   }
+}
+
+// A name of "." or ".." would be a dot segment in the URL's path, which resolving the URL drops:
+// ".." takes the blob id before it too.
+function nameInDownloadUrl(part) {
+  return !part.name || part.name === "." || part.name === ".." ? "attachment" : part.name;
 }
 
 async function boot() {
@@ -334,16 +361,28 @@ async function boot() {
   await loadThemes(config.themes);
 
   let session;
+  const sessionUrl = new URL("/.well-known/jmap", location.origin).href;
   try {
     session = await fetchSession({
       fetch: (...args) => fetch(...args),
-      sessionUrl: new URL("/.well-known/jmap", location.origin).href,
+      sessionUrl,
     });
   } catch (error) {
     showConnectionProblem(error);
     return;
   }
   const request = createRequester({ fetch: (...args) => fetch(...args), apiUrl: session.apiUrl, accountId: session.accountId });
+  // Every file is asked for as application/octet-stream, whatever its own type: the server answers
+  // with the type the URL names, and an HTML or SVG file served from the page's own origin would,
+  // opened in a tab, run its scripts with the account's access.
+  const attachmentUrl = (part) =>
+    session.downloadUrl === ""
+      ? null
+      : fillUrlTemplate(
+          session.downloadUrl,
+          { accountId: session.accountId, blobId: part.blobId, name: nameInDownloadUrl(part), type: "application/octet-stream" },
+          sessionUrl,
+        );
   const notices = showFrame(session, request);
   await startPlugins(config.plugins, {
     importModule: (url) => import(url),
@@ -353,7 +392,7 @@ async function boot() {
     },
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
-  await showInbox(request, session.maxObjectsInGet);
+  await showInbox(request, session.maxObjectsInGet, attachmentUrl);
 }
 
 boot();

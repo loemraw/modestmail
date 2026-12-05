@@ -6,6 +6,7 @@ import {
   formatAddress,
   formatAddressList,
   formatEmailDate,
+  formatSize,
   threadHash,
   threadIdFromHash,
 } from "../../web/core/thread.js";
@@ -31,15 +32,25 @@ test("fetchThread asks for the thread and all its emails' bodies in one request"
         "Email/get",
         {
           "#ids": { resultOf: "thread", name: "Thread/get", path: "/list/*/emailIds" },
-          properties: ["id", "threadId", "from", "to", "cc", "subject", "receivedAt", "htmlBody", "bodyValues"],
+          properties: ["id", "threadId", "from", "to", "cc", "subject", "receivedAt", "htmlBody", "bodyValues", "attachments"],
           fetchHTMLBodyValues: true,
           maxBodyValueBytes: 1048576,
-          bodyProperties: ["partId", "blobId", "type", "charset", "cid", "name", "disposition"],
+          bodyProperties: ["partId", "blobId", "type", "charset", "cid", "name", "disposition", "size"],
         },
         "emails",
       ],
     ],
   ]);
+});
+
+test("fetchThread asks for each email's attachments, with each part's size", async () => {
+  const { request, calls } = fakeRequest({ thread: { list: [], notFound: ["t1"] }, emails: { list: [] } });
+  await fetchThread(request, "t1");
+  const [, emailGet] = calls[0];
+  const [name, { properties, bodyProperties }] = emailGet;
+  assert.equal(name, "Email/get");
+  assert.ok(properties.includes("attachments"), properties);
+  assert.ok(bodyProperties.includes("size"), bodyProperties);
 });
 
 test("fetchThread returns null when the server has no such thread", async () => {
@@ -147,6 +158,23 @@ for (const [zone, expected] of [
     assert.match(formatEmailDate(arrived, { locale: "en-US" }), expected);
   }));
 }
+
+test("formatSize writes a size below 1000 bytes in bytes, in words", () => {
+  assert.equal(formatSize(0, { locale: "en" }), "0 bytes");
+  assert.equal(formatSize(1, { locale: "en" }), "1 byte");
+  assert.equal(formatSize(999, { locale: "en" }), "999 bytes");
+});
+
+test("formatSize writes a larger size in the largest of kB, MB and GB that fits, to at most one decimal place", () => {
+  assert.equal(formatSize(1000, { locale: "en" }), "1 kB");
+  assert.equal(formatSize(1536, { locale: "en" }), "1.5 kB");
+  assert.equal(formatSize(1_250_000, { locale: "en" }), "1.3 MB");
+  assert.equal(formatSize(3_000_000_000, { locale: "en" }), "3 GB");
+});
+
+test("formatSize keeps a size that rounds up to 1000 of a unit in that unit", () => {
+  assert.equal(formatSize(999_999, { locale: "en" }), "1,000 kB");
+});
 
 test("threadHash and threadIdFromHash round-trip an id that needs encoding", () => {
   const id = "a b+c/d&thread=e#f%g";
