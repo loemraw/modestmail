@@ -1,0 +1,58 @@
+/*
+  The layout every theme builds on: where the parts of the app go, how they scroll, and what
+  is hidden when. No colours, fonts or borders: those belong to themes.
+
+  Hiding is marked !important. An important rule in an earlier cascade layer beats every rule
+  in a later one, so a theme can't show what the layout hides.
+*/
+
+@layer mm-core {
+  html,
+  body {
+    margin: 0;
+  }
+
+  /* ---------- The app: header and the panes ---------- */
+
+  .mm-app {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+  }
+
+  .mm-header {
+    display: flex;
+    align-items: center;
+  }
+
+  .mm-title {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mm-main {
+    display: grid;
+    grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .mm-list-pane,
+  .mm-reader {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  /* ---------- Narrow screens: the list alone ---------- */
+
+  @media (max-width: 48rem) {
+    .mm-main {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .mm-reader {
+      display: none !important;
+    }
+  }
+}
