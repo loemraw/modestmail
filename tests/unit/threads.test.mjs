@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE } from "../../web/core/threads.js";
+import { fetchThreadPage, findInbox, formatRowDate, PAGE_SIZE, sameRow } from "../../web/core/threads.js";
 
 function fakeRequest(response) {
   const calls = [];
@@ -206,4 +206,35 @@ test("fetchThreadPage returns the query's ids, including those with no email", a
   const result = await fetchThreadPage(request, { mailboxId: "m1" });
   assert.deepEqual(result.ids, ["e1", "gone"]);
   assert.equal(result.rows.length, 1);
+});
+
+const row = {
+  threadId: "t1",
+  emailId: "e1",
+  from: "Casey Test",
+  subject: "Ferry times",
+  preview: "Shall we take the 9:40?",
+  receivedAt: "2026-12-04T09:00:00Z",
+  unread: true,
+  count: 2,
+};
+
+test("sameRow is true for rows that show the same, whichever email they were made from", () => {
+  assert.equal(sameRow(row, { ...row }), true);
+  assert.equal(sameRow(row, { ...row, emailId: "e2" }), true);
+});
+
+test("sameRow is false when any field a row shows differs", () => {
+  const changes = {
+    threadId: "t2",
+    from: "Jordan Example",
+    count: 3,
+    receivedAt: "2026-12-04T10:00:00Z",
+    subject: "Re: Ferry times",
+    preview: "Yes, see you there.",
+    unread: false,
+  };
+  for (const [field, value] of Object.entries(changes)) {
+    assert.equal(sameRow(row, { ...row, [field]: value }), false, field);
+  }
 });
