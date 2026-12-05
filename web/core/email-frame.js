@@ -1,5 +1,5 @@
 // Showing an email: sanitised, then put in a frame that runs no scripts and loads nothing from
-// the web until the person chooses Load images.
+// the web until the person chooses Load remote content.
 
 import DOMPurify from "../vendor/purify.es.mjs";
 import { bodyParts } from "./thread.js";
@@ -313,7 +313,7 @@ export function showEmail(email) {
   frame.className = "mm-email-body";
   frame.setAttribute("sandbox", FRAME_SANDBOX);
   frame.setAttribute("title", `Email from ${sender?.name || sender?.email || "Unknown sender"}`);
-  // The frame is hidden until the email is in it, here and when Load images reloads it: its
+  // The frame is hidden until the email is in it, here and when Load remote content reloads it: its
   // skeleton alone shows a light page, which would flash before a dark theme's colours arrive.
   frame.style.visibility = "hidden";
 

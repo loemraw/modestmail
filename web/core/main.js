@@ -231,7 +231,7 @@ function buildEmail(email, attachmentUrl) {
           loadImagesButton.remove();
         },
       },
-      "Load images",
+      "Load remote content",
     );
   return h(
     "section",
