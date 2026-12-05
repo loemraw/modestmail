@@ -5,7 +5,8 @@ import { openComposer } from "./composer.js";
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
 import { showEmail } from "./email-frame.js";
-import { createRequester, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
+import { imageDataUrl, listedParts } from "./inline-images.js";
+import { createRequester, fetchBlob, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
 import { createNotices } from "./notices.js";
 import { pluginProblem, startPlugins } from "./plugins.js";
 import { bodyParts, fetchThread, formatAddressList, formatEmailDate, formatSize, threadHash, threadIdFromHash } from "./thread.js";
@@ -159,7 +160,7 @@ function showList(inbox, page, limit) {
   updateListEnd(inbox, page, limit, button);
 }
 
-async function showInbox(request, maxObjectsInGet, attachmentUrl) {
+async function showInbox(request, maxObjectsInGet, attachmentUrl, canDownload) {
   try {
     const mailboxId = await findInbox(request);
     const limit = Math.min(PAGE_SIZE, maxObjectsInGet);
@@ -169,7 +170,7 @@ async function showInbox(request, maxObjectsInGet, attachmentUrl) {
     showConnectionProblem(error);
     return;
   }
-  const followHash = () => showThreadFromHash(request, attachmentUrl);
+  const followHash = () => showThreadFromHash(request, attachmentUrl, canDownload);
   window.addEventListener("hashchange", followHash);
   followHash();
 }
@@ -215,8 +216,43 @@ function buildAttachment(part, attachmentUrl) {
   );
 }
 
-function buildEmail(email, attachmentUrl) {
-  const shown = showEmail(email);
+async function showOwnImage(shown, part, targets, attachmentUrl) {
+  try {
+    // The frame's policy allows images only from data: until Load images, so the page downloads
+    // the email's own images and hands them to the frame as data: URLs. The download is asked for
+    // as application/octet-stream, as every file is; the data: URL gives the image its own type.
+    const bytes = await fetchBlob({ fetch: (...args) => fetch(...args), url: attachmentUrl(part) });
+    const dataUrl = imageDataUrl(part.type.toLowerCase(), bytes);
+    for (const target of targets) {
+      shown.showImage(target, dataUrl);
+    }
+  } catch {
+    // An image that fails stays empty, and nothing says so: the rest of the email shows as usual.
+  }
+}
+
+function showOwnImages(shown, { bodyImages, cidImages }, attachmentUrl) {
+  const targetsByPartId = new Map();
+  const addTarget = (part, target) => {
+    const entry = targetsByPartId.get(part.partId) ?? { part, targets: [] };
+    entry.targets.push(target);
+    targetsByPartId.set(part.partId, entry);
+  };
+  for (const part of bodyImages) {
+    addTarget(part, { partId: part.partId });
+  }
+  for (const [cid, part] of cidImages) {
+    addTarget(part, { cid });
+  }
+  for (const { part, targets } of targetsByPartId.values()) {
+    showOwnImage(shown, part, targets, attachmentUrl);
+  }
+}
+
+function buildEmail(email, attachmentUrl, canDownload) {
+  const shown = showEmail(email, { canDownload });
+  const listed = listedParts(email, shown.images);
+  showOwnImages(shown, shown.images, attachmentUrl);
   const sender = email.from?.[0];
   const truncated = bodyParts(email).some((part) => part.truncated);
   const loadImagesButton =
@@ -252,18 +288,18 @@ function buildEmail(email, attachmentUrl) {
     truncated && h("p", { class: "mm-email-truncated" }, "This email is too long to show in full."),
     loadImagesButton,
     shown.element,
-    email.attachments?.length > 0 &&
+    listed.length > 0 &&
       h(
         "ul",
         { class: "mm-attachments", "aria-label": "Attachments" },
-        email.attachments.map((part) => buildAttachment(part, attachmentUrl)),
+        listed.map((part) => buildAttachment(part, attachmentUrl)),
       ),
   );
 }
 
-function buildEmailOrProblem(email, attachmentUrl) {
+function buildEmailOrProblem(email, attachmentUrl, canDownload) {
   try {
-    return buildEmail(email, attachmentUrl);
+    return buildEmail(email, attachmentUrl, canDownload);
   } catch (error) {
     return h(
       "section",
@@ -273,7 +309,7 @@ function buildEmailOrProblem(email, attachmentUrl) {
   }
 }
 
-function buildThread(thread, attachmentUrl) {
+function buildThread(thread, attachmentUrl, canDownload) {
   return h(
     "article",
     { class: "mm-thread" },
@@ -282,7 +318,7 @@ function buildThread(thread, attachmentUrl) {
       { class: "mm-thread-header" },
       h("h2", { class: "mm-thread-subject" }, thread.emails[0]?.subject || "(no subject)"),
     ),
-    thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl)),
+    thread.emails.map((email) => buildEmailOrProblem(email, attachmentUrl, canDownload)),
   );
 }
 
@@ -292,7 +328,7 @@ function isCurrent(turn) {
   return turn === readerTurn && reader() !== null;
 }
 
-async function openThread(request, threadId, attachmentUrl) {
+async function openThread(request, threadId, attachmentUrl, canDownload) {
   const turn = ++readerTurn;
   openThreadId = threadId;
   root.querySelector(".mm-app").classList.add("is-reading");
@@ -307,7 +343,7 @@ async function openThread(request, threadId, attachmentUrl) {
       showReaderNote("This thread no longer exists.");
       return;
     }
-    showInReader(buildThread(thread, attachmentUrl));
+    showInReader(buildThread(thread, attachmentUrl, canDownload));
   } catch (error) {
     if (!isCurrent(turn)) {
       return;
@@ -328,7 +364,7 @@ function closeThread() {
   reader().replaceChildren();
 }
 
-function showThreadFromHash(request, attachmentUrl) {
+function showThreadFromHash(request, attachmentUrl, canDownload) {
   // A screen saying the page can't go on may have taken the app's place.
   if (!reader()) {
     return;
@@ -337,7 +373,7 @@ function showThreadFromHash(request, attachmentUrl) {
   if (threadId === null) {
     closeThread();
   } else {
-    openThread(request, threadId, attachmentUrl);
+    openThread(request, threadId, attachmentUrl, canDownload);
   }
 }
 
@@ -392,7 +428,7 @@ async function boot() {
     },
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
-  await showInbox(request, session.maxObjectsInGet, attachmentUrl);
+  await showInbox(request, session.maxObjectsInGet, attachmentUrl, session.downloadUrl !== "");
 }
 
 boot();
