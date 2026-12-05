@@ -37,5 +37,9 @@ Only what belongs to one browser stays in that browser.
 A change to metadata or to a file changes the account's state like any other change, so push
 tells every open page about it, and `Email/query` can find emails by their metadata.
 
+The page reads `config.json` before you sign in, so anyone who can load the page can read it:
+it never holds secrets. A plugin that needs a secret, such as an API key, keeps it in its file
+in the account, which only you can read once signed in.
+
 Removing a plugin leaves its data in the account, where adding the plugin back finds it
 again. Metadata is deleted with its email or folder.
