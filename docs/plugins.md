@@ -44,11 +44,24 @@ export default function setUp(modestmail, options) {}
 
 The command bar lists every action the page offers, and runs the one picked. It opens with
 Ctrl+K or ⌘K, or the Commands button in the header. The core adds its own commands, such as New
-message, with the same `addCommand`. A command is an object with:
+message, with the same `addCommand`:
+
+| `id` | Title | Available |
+|---|---|---|
+| `new-message` | New message | When the mail server offers sending. |
+| `go-to-inbox` | Go to Inbox | While a thread is open. |
+| `reply` | Reply | While the open thread has an email that can be answered. It replies to the newest such email. |
+| `reply-all` | Reply all | While the open thread has an email that can be answered. It replies to the sender and all the recipients of the newest such email. |
+| `forward` | Forward | While the open thread has an email that can be answered. It forwards the newest such email. |
+| `mark-unread` | Mark unread | While a thread is shown, except while it is being marked unread. |
+| `load-remote-content` | Load remote content | While an email of the open thread has remote content that isn't loaded. It loads it for every email of the open thread that has some. |
+| `show-more` | Show more | While the list offers Show more, except while it is loading more. |
+
+A command is an object with:
 
 - `id`: a string that isn't empty and that no other command has, which `runCommand` takes. The
-  core's are `new-message` and `go-to-inbox`. Start a plugin's ids with the plugin's name, such
-  as `hello.say-hello`.
+  core's are in the table above. Start a plugin's ids with the plugin's name, such as
+  `hello.say-hello`.
 - `title`: what the bar shows, a string that isn't empty. Typing in the bar keeps the commands
   whose title holds every word typed, whatever their case.
 - `run`: a function that does the command, and may be async. The bar closes, then calls it. If

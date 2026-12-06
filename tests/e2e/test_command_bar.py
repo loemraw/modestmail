@@ -2,15 +2,31 @@
 
 import json
 import re
+import uuid
 
 from playwright.sync_api import expect
 
 import support
 from test_plugins import PluginPageTestCase
-from test_reading import UNREAD_SEED_EMAILS, open_room_booking_as
+from test_reading import (
+    OFFSITE_AGENDA,
+    OFFSITE_AGENDA_ROW,
+    TRAIL_MAP,
+    UNREAD_SEED_EMAILS,
+    answer_with_one_pixel,
+    change_thread_emails,
+    hold_requests_for_thread,
+    open_room_booking_as,
+    wait_until,
+)
 
 THREAD = support.inbox_rows()[0].subject
+# The commands listed while THREAD, one email without remote content, is open.
+THREAD_COMMANDS = ["New message", "Go to Inbox", "Reply", "Reply all", "Forward", "Mark unread"]
 NOTHING_MATCHES = "No commands match."
+UNREAD = re.compile(r"\bis-unread\b")
+REMOTE_IMAGES = ["https://images.example.com/first.png", "https://images.example.com/second.png"]
+TRAIL_MAP_FILE = "07-trail-map.eml"
 
 # Keeps its API object in window.helloApi, for the test to call.
 SAYS_HELLO = """
@@ -108,6 +124,38 @@ export default function (modestmail) {{
 """
 
 
+def email_with_a_remote_image(subject, message_id, image, replies_to=None):
+    """A raw HTML email from Casey to the test account that shows image, from the web, and replies to
+    the email whose Message-ID is replies_to, if given."""
+    lines = [
+        "From: Casey Test <casey@example.test>",
+        f"To: Alice <{support.USER}>",
+        f"Subject: {subject}",
+        f"Message-ID: <{message_id}>",
+    ]
+    if replies_to is not None:
+        lines += [f"In-Reply-To: <{replies_to}>", f"References: <{replies_to}>"]
+    lines += [
+        "MIME-Version: 1.0",
+        "Content-Type: text/html; charset=utf-8",
+        "",
+        f'<p>Here it is.</p><p><img src="{image}" alt="Photo" width="20" height="20"></p>',
+        "",
+    ]
+    return "\r\n".join(lines).encode("ascii")
+
+
+def loaded_images(page):
+    """The src of each loaded image in each email frame of the reader, as a list per frame."""
+    return page.evaluate(
+        """(selector) => [...document.querySelectorAll(selector)].map((frame) =>
+            [...(frame.contentDocument?.images ?? [])]
+                .filter((image) => image.complete && image.naturalWidth > 0)
+                .map((image) => image.getAttribute("src")))""",
+        support.FRAMES,
+    )
+
+
 class CommandBarTestCase(PluginPageTestCase):
     """Every test gives the seed's unread emails back their $seen keyword."""
 
@@ -150,6 +198,18 @@ class CommandBarTestCase(PluginPageTestCase):
             "elements => elements.map(element => Object.fromEntries("
             "element.getAttributeNames().map(name => [name, element.getAttribute(name)])))"
         )
+
+    def option_attributes(self, count, active):
+        """The attributes count options should have while the one at index active is active."""
+        return [
+            {
+                "class": "mm-command is-active" if index == active else "mm-command",
+                "id": f"mm-command-{index}",
+                "role": "option",
+                "aria-selected": "true" if index == active else "false",
+            }
+            for index in range(count)
+        ]
 
     def click_into_the_email(self):
         """Clicks the first email's body, so that focus is in its frame."""
@@ -210,17 +270,11 @@ class CommandBarTests(CommandBarTestCase):
             "aria-label": "Commands",
             "tabindex": "-1",
         }])
-        self.assertEqual(self.attributes(self.options()), [
-            {"class": "mm-command is-active", "id": "mm-command-0", "role": "option", "aria-selected": "true"},
-            {"class": "mm-command", "id": "mm-command-1", "role": "option", "aria-selected": "false"},
-        ])
+        self.assertEqual(self.attributes(self.options()), self.option_attributes(len(THREAD_COMMANDS), active=0))
 
         self.page.keyboard.press("ArrowDown")
 
-        self.assertEqual(self.attributes(self.options()), [
-            {"class": "mm-command", "id": "mm-command-0", "role": "option", "aria-selected": "false"},
-            {"class": "mm-command is-active", "id": "mm-command-1", "role": "option", "aria-selected": "true"},
-        ])
+        self.assertEqual(self.attributes(self.options()), self.option_attributes(len(THREAD_COMMANDS), active=1))
         expect(self.input()).to_have_attribute("aria-activedescendant", "mm-command-1")
         self.assertEqual(self.page_errors, [])
 
@@ -279,7 +333,7 @@ class CommandBarTests(CommandBarTestCase):
         expect(self.options()).to_have_text(["New message"])
         self.assertEqual(self.page_errors, [])
 
-    def test_without_sending_new_message_isnt_listed_and_the_commands_button_is_still_there(self):
+    def test_without_sending_new_message_reply_reply_all_and_forward_arent_listed_and_the_commands_button_is_still_there(self):
         def without_submission(route):
             response = route.fetch()
             session = response.json()
@@ -292,10 +346,10 @@ class CommandBarTests(CommandBarTestCase):
 
         self.page.locator(".mm-commands").click()
 
-        expect(self.options()).to_have_text(["Go to Inbox"])
+        expect(self.options()).to_have_text(["Go to Inbox", "Mark unread"])
         self.assertEqual(self.page_errors, [])
 
-    def test_go_to_inbox_is_listed_only_while_a_thread_is_open(self):
+    def test_go_to_inbox_and_the_threads_commands_are_listed_only_while_a_thread_is_open(self):
         support.open_inbox(self.page)
         self.open_bar()
         expect(self.options()).to_have_text(["New message"])
@@ -305,7 +359,7 @@ class CommandBarTests(CommandBarTestCase):
         support.open_thread(self.page, THREAD)
         self.open_bar()
 
-        expect(self.options()).to_have_text(["New message", "Go to Inbox"])
+        expect(self.options()).to_have_text(THREAD_COMMANDS)
         self.assertEqual(self.page_errors, [])
 
     def test_the_arrow_keys_move_the_active_command_round_the_list_without_moving_the_caret(self):
@@ -313,18 +367,18 @@ class CommandBarTests(CommandBarTestCase):
         self.open_bar()
         # A space matches every command, and gives the caret somewhere to move.
         self.page.keyboard.type(" ")
-        expect(self.options()).to_have_text(["New message", "Go to Inbox"])
+        expect(self.options()).to_have_text(THREAD_COMMANDS)
         caret = self.input().evaluate_handle("input => input")
 
         self.page.keyboard.press("Home")
-        for key, title, index in (("ArrowDown", "Go to Inbox", 1), ("ArrowDown", "New message", 0)):
-            self.page.keyboard.press(key)
-            self.expect_active(title, index)
+        for index in [*range(1, len(THREAD_COMMANDS)), 0]:
+            self.page.keyboard.press("ArrowDown")
+            self.expect_active(THREAD_COMMANDS[index], index)
             self.assertEqual(caret.evaluate("input => input.selectionStart"), 0)
         self.page.keyboard.press("End")
-        for key, title, index in (("ArrowUp", "Go to Inbox", 1), ("ArrowUp", "New message", 0)):
-            self.page.keyboard.press(key)
-            self.expect_active(title, index)
+        for index in reversed(range(len(THREAD_COMMANDS))):
+            self.page.keyboard.press("ArrowUp")
+            self.expect_active(THREAD_COMMANDS[index], index)
             self.assertEqual(caret.evaluate("input => input.selectionStart"), 1)
         self.assertEqual(self.page_errors, [])
 
@@ -335,7 +389,7 @@ class CommandBarTests(CommandBarTestCase):
         self.expect_active("Go to Inbox", 1)
 
         self.page.keyboard.type("n")
-        expect(self.options()).to_have_text(["New message", "Go to Inbox"])
+        expect(self.options()).to_have_text(["New message", "Go to Inbox", "Mark unread"])
         self.expect_active("New message", 0)
         self.input().fill("inb")
         expect(self.options()).to_have_text(["Go to Inbox"])
@@ -398,7 +452,7 @@ class CommandBarTests(CommandBarTestCase):
         expect(self.input()).to_be_focused()
         self.page.keyboard.type("n")
         expect(self.input()).to_have_value("n")
-        expect(self.options()).to_have_text(["New message", "Go to Inbox"])
+        expect(self.options()).to_have_text(["New message", "Go to Inbox", "Mark unread"])
         self.page.keyboard.press("ArrowDown")
         self.expect_active("Go to Inbox", 1)
         self.page.keyboard.press("Enter")
@@ -587,6 +641,294 @@ class CommandBarTests(CommandBarTestCase):
         self.assertEqual(self.page_errors, [])
 
 
+class ButtonCommandTests(CommandBarTestCase):
+    """The core's commands that press a button of the page."""
+
+    def run_from_the_bar(self, title):
+        """Opens the bar, types title, and runs the command it makes active, which must be titled so."""
+        self.open_bar()
+        self.page.keyboard.type(title)
+        self.expect_active(title, 0)
+        self.page.keyboard.press("Enter")
+        expect(self.bar()).to_be_hidden()
+
+    def field(self, name):
+        return self.composer().locator(f"[name={name}]")
+
+    def expect_composer_title(self, title):
+        expect(self.composer()).to_be_visible()
+        expect(self.composer()).to_have_attribute("aria-label", title)
+        expect(self.composer().locator(".mm-composer-title")).to_have_text(title)
+
+    def open_the_offsite_agenda(self):
+        """Opens the Offsite agenda thread, whose three emails each say something else, and returns
+        the date the reader shows for its newest."""
+        support.open_inbox(self.page)
+        support.open_thread(self.page, OFFSITE_AGENDA_ROW)
+        expect(self.page.locator(".mm-email")).to_have_count(3)
+        return self.page.locator(".mm-email-date").last.text_content()
+
+    def expect_a_reply_quoting_the_newest_offsite_agenda_email(self, date):
+        expect(self.field("subject")).to_have_value(OFFSITE_AGENDA_ROW)
+        expect(self.field("body")).to_have_value(
+            re.compile(f"^\n\nOn {re.escape(date)}, Jordan Example <jordan@example\\.test> wrote:\n> Good idea, swapped\\.")
+        )
+
+    def import_a_thread_with_remote_content(self):
+        """Imports into the Inbox a thread of two emails, each showing one of REMOTE_IMAGES, which
+        the test destroys afterwards. Returns the thread's subject."""
+        subject = f"Command bar test {uuid.uuid4()}"
+        first = f"{uuid.uuid4()}@example.test"
+        ids = [
+            support.import_email(email_with_a_remote_image(subject, first, REMOTE_IMAGES[0])),
+            support.import_email(
+                email_with_a_remote_image(subject, f"{uuid.uuid4()}@example.test", REMOTE_IMAGES[1], replies_to=first)
+            ),
+        ]
+        self.addCleanup(support.destroy_emails, ids)
+        return subject
+
+    def small_pages(self):
+        """Asks for pages of the Inbox ten times smaller, so that the list has more to show."""
+
+        def change(name, arguments):
+            if name == "Email/query":
+                arguments["limit"] //= 10
+
+        support.change_jmap_requests(self.page, change)
+
+    def test_reply_replies_to_the_threads_newest_email(self):
+        date = self.open_the_offsite_agenda()
+
+        self.run_from_the_bar("Reply")
+
+        self.expect_composer_title("Reply")
+        expect(self.field("to")).to_have_value("Jordan Example <jordan@example.test>")
+        expect(self.field("cc")).to_have_value("")
+        self.expect_a_reply_quoting_the_newest_offsite_agenda_email(date)
+        self.assertEqual(self.page_errors, [])
+
+    def test_reply_all_replies_to_everyone_on_the_threads_newest_email(self):
+        date = self.open_the_offsite_agenda()
+
+        self.run_from_the_bar("Reply all")
+
+        self.expect_composer_title("Reply all")
+        expect(self.field("to")).to_have_value("Jordan Example <jordan@example.test>, Casey Test <casey@example.test>")
+        expect(self.field("cc")).to_have_value("")
+        self.expect_a_reply_quoting_the_newest_offsite_agenda_email(date)
+        self.assertEqual(self.page_errors, [])
+
+    def test_forward_forwards_the_threads_newest_email(self):
+        date = self.open_the_offsite_agenda()
+
+        self.run_from_the_bar("Forward")
+
+        self.expect_composer_title("Forward")
+        expect(self.field("to")).to_have_value("")
+        expect(self.field("subject")).to_have_value(f"Fwd: {OFFSITE_AGENDA_ROW}")
+        expect(self.field("body")).to_have_value(
+            re.compile(
+                "^\n\n---------- Forwarded message ----------\n"
+                "From: Jordan Example <jordan@example\\.test>\n"
+                f"Date: {re.escape(date)}\n"
+                f"Subject: {re.escape(OFFSITE_AGENDA_ROW)}\n"
+                "To: [^\n]*\n\n"
+                "Good idea, swapped\\."
+            )
+        )
+        self.assertEqual(self.page_errors, [])
+
+    def test_reply_replies_to_the_newest_email_that_can_be_shown(self):
+        newest = support.seed_email_id(OFFSITE_AGENDA[-1])
+
+        def break_the_newest(found):
+            if found["id"] == newest:
+                found["receivedAt"] = "not a date"
+
+        change_thread_emails(self.page, break_the_newest)
+        support.open_inbox(self.page)
+        support.open_thread(self.page, OFFSITE_AGENDA_ROW)
+        emails = self.page.locator(".mm-email")
+        expect(emails).to_have_count(3)
+        expect(emails.last.locator(".mm-email-problem")).to_have_count(1)
+        date = emails.nth(1).locator(".mm-email-date").text_content()
+
+        self.run_from_the_bar("Reply")
+
+        self.expect_composer_title("Reply")
+        expect(self.field("to")).to_have_value("Casey Test <casey@example.test>")
+        expect(self.field("body")).to_have_value(
+            re.compile(f"^\n\nOn {re.escape(date)}, Casey Test <casey@example\\.test> wrote:\n> Looks good to me\\.")
+        )
+        self.assertEqual(self.page_errors, [])
+
+    def test_the_thread_commands_arent_listed_while_the_reader_is_loading_a_thread(self):
+        self.open_a_thread()
+        offsite_agenda = support.row_with_subject(self.page, OFFSITE_AGENDA_ROW)
+        held = hold_requests_for_thread(self.page, offsite_agenda.get_attribute("data-thread-id"))
+        offsite_agenda.locator(".mm-row").click()
+        expect(self.page.locator(".mm-reader-note")).to_have_text("Loading…")
+        wait_until(self.page, lambda: len(held) == 1)
+
+        self.open_bar()
+
+        expect(self.options()).to_have_text(["New message", "Go to Inbox"])
+        self.page.keyboard.press("Escape")
+        held.pop().continue_()
+        expect(self.page.locator(".mm-email")).to_have_count(len(OFFSITE_AGENDA))
+        self.open_bar()
+        expect(self.options()).to_have_text(THREAD_COMMANDS)
+        self.assertEqual(self.page_errors, [])
+
+    def test_a_command_whose_button_is_gone_by_enter_runs_nothing(self):
+        self.open_a_thread()
+        self.open_bar()
+        self.page.keyboard.type("Reply")
+        self.expect_active("Reply", 0)
+
+        self.page.evaluate("location.hash = ''")
+        self.expect_thread_closed()
+        self.page.keyboard.press("Enter")
+
+        expect(self.bar()).to_be_hidden()
+        self.page.wait_for_timeout(200)
+        expect(self.composer()).to_have_count(0)
+        expect(self.page.locator(".mm-notice")).to_have_count(0)
+        self.assertEqual(self.page_errors, [])
+
+    def test_mark_unread_marks_the_thread_unread_and_goes_back_to_the_list(self):
+        self.open_a_thread()
+        item = support.row_with_subject(self.page, THREAD)
+        expect(item).not_to_have_class(UNREAD)
+
+        self.run_from_the_bar("Mark unread")
+
+        self.expect_thread_closed()
+        expect(item).to_have_class(UNREAD)
+        expect(item.locator(".mm-row")).to_be_focused()
+        self.assertEqual(self.page_errors, [])
+
+    def test_mark_unread_isnt_listed_while_the_thread_is_being_marked_unread(self):
+        self.restore_seed_seen_afterwards([TRAIL_MAP_FILE])
+        held = []
+
+        def hold_email_set(route):
+            if "Email/set" in support.method_names(route.request):
+                held.append(route)
+            else:
+                route.fallback()
+
+        def abort_held():
+            for route in held:
+                route.abort()
+
+        self.addCleanup(abort_held)
+        self.page.route(support.JMAP_API, hold_email_set)
+        support.open_inbox(self.page)
+        support.open_thread(self.page, TRAIL_MAP)
+        mark_unread = self.page.locator(".mm-mark-unread")
+        mark_unread.click()
+        expect(mark_unread).to_have_attribute("aria-disabled", "true")
+        wait_until(self.page, lambda: len(held) == 1)
+
+        self.open_bar()
+
+        expect(self.options()).to_have_text(["New message", "Go to Inbox", "Reply", "Reply all", "Forward"])
+        self.page.keyboard.press("Escape")
+        held.pop().fallback()
+        self.expect_thread_closed()
+        expect(support.row_with_subject(self.page, TRAIL_MAP)).to_have_class(UNREAD)
+        self.assertEqual(self.page_errors, [])
+
+    def test_load_remote_content_is_listed_while_the_thread_has_some_and_loads_it_for_every_email(self):
+        requested = []
+        self.page.route("https://images.example.com/**", answer_with_one_pixel(requested))
+        subject = self.import_a_thread_with_remote_content()
+        support.open_inbox(self.page)
+        support.open_thread(self.page, subject)
+        expect(self.page.locator(".mm-email")).to_have_count(2)
+        expect(self.page.locator(".mm-load-images")).to_have_count(2)
+        self.open_bar()
+        expect(self.options()).to_have_text([*THREAD_COMMANDS, "Load remote content"])
+        self.page.keyboard.press("Escape")
+        expect(self.bar()).to_be_hidden()
+        self.assertEqual(requested, [])
+
+        self.run_from_the_bar("Load remote content")
+
+        expect(self.page.locator(".mm-load-images")).to_have_count(0)
+        wait_until(self.page, lambda: sorted(loaded_images(self.page)) == [[image] for image in REMOTE_IMAGES])
+        self.assertEqual(sorted(requested), REMOTE_IMAGES)
+        self.open_bar()
+        expect(self.options()).to_have_text(THREAD_COMMANDS)
+        self.assertEqual(self.page_errors, [])
+
+    def test_show_more_is_listed_only_while_the_list_has_more_to_show(self):
+        support.open_inbox(self.page)
+        expect(self.page.locator(".mm-more")).to_have_count(0)
+        self.open_bar()
+        expect(self.options()).to_have_text(["New message"])
+
+        self.small_pages()
+        self.page.reload()
+        expect(self.page.locator(".mm-more")).to_be_visible()
+        self.open_bar()
+
+        expect(self.options()).to_have_text(["New message", "Show more"])
+        self.assertEqual(self.page_errors, [])
+
+    def test_show_more_loads_the_next_threads_and_leaves_focus_on_the_button(self):
+        self.small_pages()
+        support.open_inbox(self.page)
+        items = self.page.locator(".mm-item")
+        shown = items.count()
+        more = self.page.locator(".mm-more")
+        expect(more).to_be_visible()
+        self.page.locator(".mm-row").first.focus()
+
+        self.run_from_the_bar("Show more")
+
+        expect(items).to_have_count(2 * shown)
+        expect(more).to_be_visible()
+        expect(more).not_to_have_attribute("aria-disabled", "true")
+        self.assertTrue(more.evaluate("button => document.activeElement === button"))
+        self.assertEqual(self.page_errors, [])
+
+    def test_show_more_isnt_listed_while_it_loads(self):
+        self.small_pages()
+        held = []
+        queries = []
+
+        def hold_the_second_query(route):
+            if "Email/query" in support.method_names(route.request):
+                queries.append(route.request)
+                if len(queries) == 2:
+                    held.append(route)
+                    return
+            route.fallback()
+
+        self.page.route(support.JMAP_API, hold_the_second_query)
+        support.open_inbox(self.page)
+        items = self.page.locator(".mm-item")
+        shown = items.count()
+        more = self.page.locator(".mm-more")
+
+        more.click()
+        expect(more).to_have_attribute("aria-disabled", "true")
+        self.open_bar()
+        expect(self.options()).to_have_text(["New message"])
+        self.page.keyboard.press("Escape")
+        wait_until(self.page, lambda: len(held) == 1)
+        held[0].fallback()
+
+        expect(items).to_have_count(2 * shown)
+        expect(more).not_to_have_attribute("aria-disabled", "true")
+        self.open_bar()
+        expect(self.options()).to_have_text(["New message", "Show more"])
+        self.assertEqual(self.page_errors, [])
+
+
 class PluginCommandTests(CommandBarTestCase):
     def test_a_plugins_command_is_listed_after_the_cores_and_runs(self):
         self.serve(["plugins/hello.js"], {"hello.js": SAYS_HELLO})
@@ -688,6 +1030,20 @@ class PluginCommandTests(CommandBarTestCase):
         self.expect_thread_closed()
         self.assertEqual(self.page_errors, [])
 
+    def test_a_plugin_runs_reply_only_while_a_thread_is_open(self):
+        self.serve(["plugins/hello.js"], {"hello.js": SAYS_HELLO})
+        support.open_inbox(self.page)
+
+        self.assertIs(self.page.evaluate("window.helloApi.runCommand('reply')"), False)
+        expect(self.composer()).to_have_count(0)
+        support.open_thread(self.page, THREAD)
+        self.assertIs(self.page.evaluate("window.helloApi.runCommand('reply')"), True)
+
+        expect(self.composer()).to_be_visible()
+        expect(self.composer()).to_have_attribute("aria-label", "Reply")
+        expect(self.composer().locator("[name=subject]")).to_have_value(f"Re: {THREAD}")
+        self.assertEqual(self.page_errors, [])
+
     def test_run_command_returns_false_and_runs_nothing_for_an_unknown_or_unavailable_id(self):
         self.serve(["plugins/hello.js"], {"hello.js": SAYS_HELLO})
         support.open_inbox(self.page)
@@ -716,6 +1072,10 @@ class PluginCommandTests(CommandBarTestCase):
         self.assertEqual(self.page.evaluate("window.helloApi.commands()"), [
             {"id": "new-message", "title": "New message"},
             {"id": "go-to-inbox", "title": "Go to Inbox"},
+            {"id": "reply", "title": "Reply"},
+            {"id": "reply-all", "title": "Reply all"},
+            {"id": "forward", "title": "Forward"},
+            {"id": "mark-unread", "title": "Mark unread"},
             {"id": "hello.say-hello", "title": "Say hello"},
         ])
         self.assertEqual(self.page_errors, [])

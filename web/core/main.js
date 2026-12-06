@@ -205,6 +205,11 @@ function reader() {
   return root.querySelector(".mm-reader");
 }
 
+function enabledButtons(container, selector) {
+  const buttons = container?.querySelectorAll(selector) ?? [];
+  return [...buttons].filter((button) => button.getAttribute("aria-disabled") !== "true");
+}
+
 function markOpenThread() {
   for (const item of root.querySelectorAll(".mm-item")) {
     const selected = item.dataset.threadId === openThreadId;
@@ -570,6 +575,30 @@ async function boot() {
       location.hash = "";
     },
   });
+  // These click their buttons, so that each does just what its button does. The thread shows its
+  // emails oldest first, so its last Reply, Reply all or Forward button is the newest email's.
+  const addButtonCommand = (id, title, buttons, { focus = false } = {}) =>
+    core.addCommand({
+      id,
+      title,
+      isAvailable: () => buttons().length > 0,
+      run: () => {
+        for (const button of buttons()) {
+          if (focus) {
+            button.focus();
+          }
+          button.click();
+        }
+      },
+    });
+  addButtonCommand("reply", "Reply", () => enabledButtons(reader(), ".mm-thread .mm-reply").slice(-1));
+  addButtonCommand("reply-all", "Reply all", () => enabledButtons(reader(), ".mm-thread .mm-reply-all").slice(-1));
+  addButtonCommand("forward", "Forward", () => enabledButtons(reader(), ".mm-thread .mm-forward").slice(-1));
+  addButtonCommand("mark-unread", "Mark unread", () => enabledButtons(reader(), ".mm-thread .mm-mark-unread"));
+  addButtonCommand("load-remote-content", "Load remote content", () => enabledButtons(reader(), ".mm-thread .mm-load-images"));
+  // Pressing Show more leaves focus on it. The bar gives focus back to where it was before, which
+  // may be a row that Show more replaces.
+  addButtonCommand("show-more", "Show more", () => enabledButtons(listPane(), ".mm-more"), { focus: true });
   await startPlugins(config.plugins, {
     importModule: (url) => import(url),
     createApi,
