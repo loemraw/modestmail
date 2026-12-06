@@ -273,8 +273,11 @@ writing: "New message", "Reply", "Reply all" or "Forward".
   class `is-dropping` while files are dragged over it.
 - `.mm-composer-form`: the form that holds everything else.
 - `.mm-composer-title`: the dialog's heading, which names what the composer is writing.
-- `.mm-composer-field`: a label with its text in a `<span>`, then the input it names.
-- `.mm-composer-message`: the field for the email's text, a `<textarea>`.
+- `.mm-composer-field`: a label with its text in a `<span>`, then the input it names; except the
+  message field when a plugin's message editor fills it, which is a `<div>` holding the `<span>`,
+  then the editor's element.
+- `.mm-composer-message`: the field for the email's text: a `<textarea>`, or the element a
+  plugin's message editor puts in its place.
 - `.mm-composer-attachments`: the list of files the email carries: a forwarded email's images and
   attachments, and files you attach. It is there only while there are some.
 - `.mm-composer-attachment`: one file in the list: its name, then its status if it has one, then
@@ -289,7 +292,7 @@ writing: "New message", "Reply", "Reply all" or "Forward".
   valid or an error from the mail server. It is there only while there is a problem.
 - `.mm-composer-actions`: the row of buttons.
 - `.mm-send`: sends the email. It is marked `aria-disabled="true"` and says "Sending…" while the
-  email is being sent, when the fields are `readonly`.
+  email is being sent, when no field can be changed.
 - `.mm-attach`: opens the file picker, to attach files of your own. It is there only when the
   mail server takes uploads, and is marked `aria-disabled="true"` while the email is being sent.
 - `.mm-discard`: closes the composer without sending, asking first if anything is written or
@@ -340,9 +343,10 @@ it, the buttons keeping their width.
 
 The composer is 40rem wide, or the window's width less 2rem if that is smaller, and at most the
 window's height less 2rem. Its fields are one above the other, each its label above its input,
-and its buttons are in a row. The message is at least 12rem tall and can be made taller. Each
-attached file is a row, its name taking the room its Remove button leaves, with its status, if
-any, on a line of its own under them. At 48rem and narrower the composer fills the screen.
+and its buttons are in a row. The message's textarea is at least 12rem tall and can be made
+taller. Each attached file is a row, its name taking the room its Remove button leaves, with its
+status, if any, on a line of its own under them. At 48rem and narrower the composer fills the
+screen.
 
 The command bar is 36rem wide, or the window's width less 2rem if that is smaller. Its top is a
 tenth of the window's height down, and it is at most four fifths of the window's height tall. Its
