@@ -75,6 +75,10 @@ Plugins start in order once the page has connected to the mail server, before th
 A plugin that doesn't start is named in a notice, and the others start all the same.
 [docs/plugins.md](docs/plugins.md) says how to write one.
 
+modestmail comes with plugins in `web/plugins/`, listed in `config.json` like any other:
+`plugins/vim/vim.js` moves around the list and threads with vim's keys, as
+[docs/vim.md](docs/vim.md) describes.
+
 ## Deploying
 
 modestmail is static files: serve the `web/` directory with a `config.json` in it. modestmail
