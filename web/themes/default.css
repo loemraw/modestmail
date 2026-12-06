@@ -398,8 +398,22 @@
   /* The reader: the link back to the list on a narrow screen, then the thread's subject and its
      actions, then each email, oldest first, under a rule; or a note in the thread's place. */
   .mm-back {
-    display: inline-block;
-    margin-top: var(--space-3);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--touch);
+    margin-top: var(--space-1);
+  }
+
+  /* A chevron pointing back to the list, in the link's colour. */
+  .mm-back::before {
+    content: "";
+    width: 0.45em;
+    height: 0.45em;
+    margin-inline-start: 0.2em;
+    border-bottom: 2px solid currentColor;
+    border-left: 2px solid currentColor;
+    transform: rotate(45deg);
   }
 
   .mm-thread-header {

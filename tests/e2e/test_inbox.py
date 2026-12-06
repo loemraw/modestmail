@@ -277,3 +277,99 @@ class NarrowInboxTests(support.PageTestCase):
         support.open_inbox(self.page)
 
         assert_rows_line_up_with_the_pane(self, self.page)
+
+
+class NarrowHeaderTests(support.PageTestCase):
+    context_options = {"viewport": {"width": 360, "height": 740}}
+
+    def header_content(self):
+        return self.page.locator(".mm-header").evaluate(
+            """header => {
+                const style = getComputedStyle(header);
+                const box = header.getBoundingClientRect();
+                const left = box.left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+                const right = box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+                return {left, right};
+            }"""
+        )
+
+    def test_new_message_and_commands_share_the_header_on_one_line(self):
+        support.open_inbox(self.page)
+
+        compose = self.page.locator(".mm-compose").bounding_box()
+        commands = self.page.locator(".mm-commands").bounding_box()
+        content = self.header_content()
+        self.assertAlmostEqual(compose["y"], commands["y"], delta=1)
+        self.assertGreater(commands["x"], compose["x"] + compose["width"] - 1)
+        self.assertAlmostEqual(compose["width"], commands["width"], delta=1)
+        self.assertAlmostEqual(compose["x"], content["left"], delta=1)
+        self.assertAlmostEqual(commands["x"] + commands["width"], content["right"], delta=1)
+        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 360)
+
+    def test_new_message_and_commands_each_show_their_whole_label(self):
+        support.open_inbox(self.page)
+
+        for button in (".mm-compose", ".mm-commands"):
+            fits = self.page.locator(button).evaluate("e => e.scrollWidth <= e.clientWidth")
+            self.assertTrue(fits, button)
+
+    def test_the_title_and_account_take_no_room_but_stay_readable_to_screen_readers(self):
+        support.open_inbox(self.page)
+
+        for part in (".mm-title", ".mm-account"):
+            self.assertLessEqual(self.page.locator(part).bounding_box()["width"], 1, part)
+        expect(self.page.get_by_role("heading", name="modestmail")).to_be_attached()
+        expect(self.page.locator(".mm-account")).to_have_text(support.USER)
+
+    def test_without_sending_commands_fills_the_header(self):
+        def without_submission(route):
+            response = route.fetch()
+            session = response.json()
+            del session["capabilities"][support.JMAP_SUBMISSION]
+            route.fulfill(response=response, body=json.dumps(session))
+
+        self.page.route("**/.well-known/jmap", without_submission)
+        support.open_inbox(self.page)
+
+        expect(self.page.locator(".mm-compose")).to_have_count(0)
+        commands = self.page.locator(".mm-commands").bounding_box()
+        content = self.header_content()
+        self.assertAlmostEqual(commands["x"], content["left"], delta=1)
+        self.assertAlmostEqual(commands["x"] + commands["width"], content["right"], delta=1)
+
+    def test_the_back_link_is_finger_sized(self):
+        lunch = "02-lunch-tomorrow.eml"
+        self.restore_seed_seen_afterwards([lunch])
+        support.open_inbox(self.page)
+        support.open_thread(self.page, support.seed_subject(lunch))
+
+        self.assertGreaterEqual(self.page.locator(".mm-back").bounding_box()["height"], 44)
+
+    def test_the_back_link_shows_a_chevron_before_its_name_which_stays_inbox(self):
+        lunch = "02-lunch-tomorrow.eml"
+        self.restore_seed_seen_afterwards([lunch])
+        support.open_inbox(self.page)
+        support.open_thread(self.page, support.seed_subject(lunch))
+
+        chevron = self.page.locator(".mm-back").evaluate(
+            "e => { const style = getComputedStyle(e, '::before');"
+            " return { content: style.content, width: parseFloat(style.width),"
+            " border: style.borderLeftStyle }; }"
+        )
+        self.assertNotEqual(chevron["content"], "none")
+        self.assertGreater(chevron["width"], 0)
+        self.assertEqual(chevron["border"], "solid")
+        expect(self.page.get_by_role("link", name="Inbox", exact=True)).to_be_visible()
+
+
+class WideHeaderTests(support.PageTestCase):
+    context_options = {"viewport": {"width": 1200, "height": 800}}
+
+    def test_the_title_and_account_are_visible_at_their_usual_size(self):
+        support.open_inbox(self.page)
+
+        for part in (".mm-title", ".mm-account"):
+            expect(self.page.locator(part)).to_be_visible()
+            box = self.page.locator(part).bounding_box()
+            self.assertGreater(box["width"], 40, part)
+            self.assertGreater(box["height"], 10, part)

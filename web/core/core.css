@@ -248,6 +248,24 @@
   /* ---------- Narrow screens: the list or the open thread, and the composer fills the screen ---------- */
 
   @media (max-width: 48rem) {
+    .mm-title,
+    .mm-account {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      overflow: hidden !important;
+      clip-path: inset(50%) !important;
+      white-space: nowrap !important;
+    }
+
+    .mm-compose,
+    .mm-commands {
+      flex: 1 1 0;
+    }
+
     .mm-main {
       grid-template-columns: minmax(0, 1fr);
     }

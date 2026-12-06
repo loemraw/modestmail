@@ -154,11 +154,12 @@ the page's own document: there is no Shadow DOM, so every part can be styled.
 - `.mm-app`: the whole app, filling the window. It carries the state class `is-reading` while
   a thread is open in the reader.
 - `.mm-header`: the bar at the top.
-- `.mm-title`: the app's name, in the header.
+- `.mm-title`: the app's name, in the header (hidden from view on narrow screens).
 - `.mm-compose`: the button in the header that opens the composer. It is there only when the
   mail server offers sending.
 - `.mm-commands`: the button in the header that opens the command bar. It is always there.
-- `.mm-account`: the name of the account the page is connected to, in the header.
+- `.mm-account`: the name of the account the page is connected to, in the header (hidden from view
+  on narrow screens).
 - `.mm-main`: holds the two panes.
 - `.mm-list-pane`: the pane on the left.
 - `.mm-list-title`: the heading of the list, the name of the mailbox it shows.
@@ -326,7 +327,9 @@ picked. Ctrl+K or ⌘K, or `.mm-commands` in the header, opens it. It is added a
 
 `core/core.css` puts the list pane (between 18rem and 26rem) and the reader (the rest) side by
 side, each scrolling on its own, and hides `.mm-back`. At 48rem and narrower, the list or the open
-thread fills the screen: opening a thread hides the list, and `.mm-back` returns to it. A row of
+thread fills the screen: opening a thread hides the list, and `.mm-back` returns to it. The
+header's `.mm-title` and `.mm-account` are hidden from view, though screen readers still read
+them, and `.mm-compose` and `.mm-commands` share the header's width. A row of
 the list, `.mm-row`, is a grid: the sender and, right after it, the count on the first line, with
 the date at the end of that line, then the subject, then the preview, the sender, subject and
 preview each cut short with an ellipsis. The thread's actions sit in a row, and so do an
