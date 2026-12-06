@@ -36,6 +36,7 @@ Read first: `README.md` (what this is, configuration, development) and `docs/the
 ```sh
 node --test "tests/unit/*.test.mjs"
 for f in $(find web -name '*.js'); do node --check "$f" || echo "FAIL $f"; done
+python3 -m unittest discover -s tests/explore -p 'test_*.py'
 ```
 
 ```sh
@@ -45,3 +46,6 @@ python3 tests/e2e/run.py
 Unit tests inject fakes for the network, storage and clock; they never touch a server.
 End-to-end tests run the page in Chromium against a Stalwart of their own, both in Docker.
 Name a test by what it checks.
+
+`tests/explore/explore.py` lets a person or an agent use the app one step at a time from the
+shell and measures the JavaScript the session ran; see `docs/exploring.md`.
