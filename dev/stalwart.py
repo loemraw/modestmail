@@ -204,6 +204,23 @@ def bootstrap(base_url):
     ensure_mailboxes(user_client(base_url))
 
 
+def lift_limits(base_url):
+    """For a test server: no limit on requests, and none on mail delivered to the user.
+
+    A test run makes more requests a minute than Stalwart's default limits allow, and sends the
+    user more mail an hour than its default inbound throttles let through.
+    """
+    admin = admin_client(base_url)
+    unlimited = {"count": 1000000, "period": 60000}
+    limits = {"rateLimitAuthenticated": unlimited, "rateLimitAnonymous": unlimited}
+    admin.call("x:Http/set", {"update": {"singleton": limits}})
+    throttles = admin.call("x:MtaInboundThrottle/get", {"ids": None, "properties": ["id"]})["list"]
+    off = {throttle["id"]: {"enable": False} for throttle in throttles}
+    if off:
+        admin.call("x:MtaInboundThrottle/set", {"update": off})
+    admin.call("x:Action/set", {"create": {"reload": {"@type": "ReloadSettings"}}})
+
+
 def ensure_domain(admin, name):
     domain_ids = admin.call("x:Domain/query", {})["ids"]
     domains = admin.call("x:Domain/get", {"ids": domain_ids, "properties": ["name"]})["list"]

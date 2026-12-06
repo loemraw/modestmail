@@ -27,8 +27,6 @@ NETWORK = "modestmail-e2e"
 HOST_PORT = 28081
 LOCAL_URL = f"http://127.0.0.1:{HOST_PORT}"
 OUTPUT = os.path.join(E2E, "output")
-# Stalwart's most: the tests together make more requests a minute than its default limits allow.
-UNLIMITED_RATE = {"count": 1000000, "period": 60000}
 
 
 def run_tests(unittest_arguments):
@@ -50,13 +48,6 @@ def run_tests(unittest_arguments):
     return subprocess.run(command).returncode
 
 
-def lift_rate_limits():
-    admin = stalwart.admin_client(LOCAL_URL)
-    limits = {"rateLimitAuthenticated": UNLIMITED_RATE, "rateLimitAnonymous": UNLIMITED_RATE}
-    admin.call("x:Http/set", {"update": {"singleton": limits}})
-    admin.call("x:Action/set", {"create": {"reload": {"@type": "ReloadSettings"}}})
-
-
 def run_with_stalwart(unittest_arguments, keep):
     # A Stalwart left by --keep holds the mail its tests changed.
     stalwart.stop(CONTAINER)
@@ -65,7 +56,7 @@ def run_with_stalwart(unittest_arguments, keep):
         stalwart.start(CONTAINER, NETWORK, host_port=HOST_PORT)
         stalwart.wait_until_ready(LOCAL_URL)
         stalwart.bootstrap(LOCAL_URL)
-        lift_rate_limits()
+        stalwart.lift_limits(LOCAL_URL)
         stalwart.seed(LOCAL_URL)
         return run_tests(unittest_arguments)
     finally:
