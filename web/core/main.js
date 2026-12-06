@@ -10,7 +10,7 @@ import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
 import { showEmail } from "./email-frame.js";
 import { imageDataUrl, listedParts } from "./inline-images.js";
-import { createRequester, fetchBlob, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
+import { createRequester, createUploader, fetchBlob, fetchSession, fillUrlTemplate, RequestRefused } from "./jmap.js";
 import { startLiveUpdates } from "./live.js";
 import { createNotices } from "./notices.js";
 import { htmlToText } from "./plain-text.js";
@@ -762,15 +762,26 @@ async function boot() {
           { accountId: session.accountId, blobId: part.blobId, name: nameInDownloadUrl(part), type: "application/octet-stream" },
           sessionUrl,
         );
+  const uploader =
+    session.uploadUrl === ""
+      ? null
+      : {
+          upload: createUploader({
+            fetch: (...args) => fetch(...args),
+            url: fillUrlTemplate(session.uploadUrl, { accountId: session.accountId }, sessionUrl),
+            maxConcurrent: session.maxConcurrentUpload,
+          }),
+          maxSize: session.maxSizeUpload,
+        };
   const openComposerFor = session.canSend
     ? (kind, email) => {
         const text = plainTextOf(email);
         const dateText = formatEmailDate(email.receivedAt);
         const initial = composeInitial(kind, email, { ownAddress: session.username, text, dateText });
-        openComposer({ request, username: session.username, initial });
+        openComposer({ request, username: session.username, uploader, initial });
       }
     : null;
-  const compose = () => openComposer({ request, username: session.username });
+  const compose = () => openComposer({ request, username: session.username, uploader });
   const commands = createCommands();
   notices = showFrame(session, { compose, openCommandBar: () => commandBar.open() });
   commandBar = createCommandBar({ commands, reportProblem: notices.show });

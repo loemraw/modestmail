@@ -199,12 +199,19 @@
 
   .mm-composer-attachment {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
   }
 
+  /* From a basis of 0, so that a long name doesn't wrap the Remove button onto the next line. */
   .mm-composer-attachment-name {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
+  }
+
+  .mm-composer-attachment-status {
+    flex-basis: 100%;
+    order: 1;
   }
 
   .mm-composer-actions {

@@ -10,8 +10,8 @@ its own.
   drafts under [Where data lives](#where-data-lives), never Stalwart's own API.
 - **A small core.** The core does the basics of a mailbox: it connects to your account,
   lists the Inbox's threads, shows the thread you open, keeps both up to date as mail arrives
-  and changes, writes new mail, replies and forwards, marks threads read or unread, moves them
-  to Trash, and offers every action in a command bar.
+  and changes, writes new mail, replies and forwards, with files of your own attached, marks
+  threads read or unread, moves them to Trash, and offers every action in a command bar.
 - **Private by default.** An email can't run scripts, and can't load anything from the web
   (which would tell its sender you opened it) until you choose Load remote content for it.
   Its own images, those it attaches for its body and those its body points to, show in place
