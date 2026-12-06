@@ -398,8 +398,10 @@
   /* The reader: the link back to the list on a narrow screen, then the thread's subject and its
      actions, then each email, oldest first, under a rule; or a note in the thread's place. */
   .mm-back {
-    display: inline-block;
-    margin-top: var(--space-3);
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch);
+    margin-top: var(--space-1);
   }
 
   .mm-thread-header {
