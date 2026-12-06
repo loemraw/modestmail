@@ -19,7 +19,7 @@ const NEW_MESSAGE = "New message";
 let composer = null;
 
 /**
- * Opens the page's one composer. Closing it with Escape keeps what is written in it.
+ * Opens the page's one composer. Escape in it does what its Discard button does.
  *
  * With values in `initial`, the composer is filled with them; if it already holds a written
  * message, it asks first, and keeps that message if the answer is no. With no values, the
@@ -71,7 +71,7 @@ function createComposer() {
   const messageField = field("Message", fields.body, "mm-composer-message");
   const dialog = h(
     "dialog",
-    { class: "mm-composer", "aria-label": NEW_MESSAGE, onKeydown: sendOnControlEnter },
+    { class: "mm-composer", "aria-label": NEW_MESSAGE, onKeydown: followKey, onCancel: discardOnCloseRequest },
     h(
       "form",
       { class: "mm-composer-form", onSubmit: submit },
@@ -199,6 +199,11 @@ function createComposer() {
     send();
   }
 
+  function followKey(event) {
+    sendOnControlEnter(event);
+    discardOnEscape(event);
+  }
+
   function sendOnControlEnter(event) {
     if (event.key !== "Enter" || event.isComposing || event.defaultPrevented) {
       return;
@@ -210,6 +215,24 @@ function createComposer() {
       // Enter in a one-line field would submit the form, and so send.
       event.preventDefault();
     }
+  }
+
+  function discardOnEscape(event) {
+    if (event.key !== "Escape" || event.defaultPrevented) {
+      return;
+    }
+    if (event.isComposing) {
+      // This Escape ends a composition; prevented, it doesn't also ask to close the composer.
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    discard();
+  }
+
+  function discardOnCloseRequest(event) {
+    event.preventDefault();
+    discard();
   }
 
   function setSending(value) {

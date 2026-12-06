@@ -850,6 +850,32 @@ class KeyOwningPluginTests(CommandBarTestCase):
         self.assertEqual(self.owned_keys(), ["Enter", "Escape"])
         self.assertEqual(self.page_errors, [])
 
+    def test_a_plugin_that_prevents_escape_keeps_the_composer_open_without_asking(self):
+        questions = []
+
+        def answer_no(dialog):
+            questions.append(dialog.message)
+            dialog.dismiss()
+
+        self.page.on("dialog", answer_no)
+        support.open_inbox(self.page)
+        self.page.locator(".mm-compose").click()
+        composer = self.composer()
+        composer.locator("[name=body]").fill("Kept by a plugin.")
+        self.own_keys("Escape")
+
+        self.page.keyboard.press("Escape")
+
+        expect(composer).to_be_visible()
+        expect(composer.locator("[name=body]")).to_have_value("Kept by a plugin.")
+        self.assertEqual(questions, [])
+        self.assertEqual(self.owned_keys(), ["Escape"])
+        self.own_keys()
+        self.page.keyboard.press("Escape")
+        expect(composer).to_be_visible()
+        self.assertEqual(questions, ["Discard this message?"])
+        self.assertEqual(self.page_errors, [])
+
 
 class NarrowCommandBarTests(CommandBarTestCase):
     viewport = {"width": 390, "height": 760}
