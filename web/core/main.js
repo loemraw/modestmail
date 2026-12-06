@@ -4,7 +4,7 @@
 import { createCommandBar } from "./command-bar.js";
 import { createCommands } from "./commands.js";
 import { composeInitial } from "./compose.js";
-import { openComposer } from "./composer.js";
+import { openComposer, setMessageEditor } from "./composer.js";
 import { DEFAULT_THEME, loadConfig } from "./config.js";
 import { h } from "./dom.js";
 import { showEmail } from "./email-frame.js";
@@ -564,6 +564,7 @@ async function boot() {
     addCommand: (command) => commands.add(command),
     runCommand: (id) => commands.run(id, notices.show),
     commands: () => commands.listAvailable(),
+    setMessageEditor: (editor) => setMessageEditor(editor),
   });
   const core = createApi();
   core.addCommand({ id: "new-message", title: "New message", isAvailable: () => session.canSend, run: compose });

@@ -141,6 +141,14 @@ class ComposerTests(support.PageTestCase):
         expect(self.composer()).to_be_visible()
         expect(self.field("to")).to_be_focused()
         expect(self.problem()).to_have_count(0)
+        message_field = self.composer().locator(".mm-composer-message")
+        self.assertEqual(
+            message_field.evaluate("(field) => [field.localName, field.className]"),
+            ["label", "mm-composer-field mm-composer-message"],
+        )
+        expect(message_field.locator("textarea[name=body]")).to_have_count(1)
+        message_field.locator("span", has_text="Message").click()
+        expect(self.field("body")).to_be_focused()
 
         self.write(support.USER, subject)
         self.composer().locator(".mm-send").click()
