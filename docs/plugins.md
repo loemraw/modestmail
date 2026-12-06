@@ -39,6 +39,7 @@ export default function setUp(modestmail, options) {}
 | `addCommand(command)` | Adds a command to the command bar and returns the function that removes it. See [Commands](#commands). |
 | `runCommand(id)` | Runs the command with this id and returns `true`, if it is there and available; otherwise runs nothing and returns `false`. |
 | `commands()` | The commands available now, in the bar's order, as `[{ id, title }]`. |
+| `setMessageEditor(editor)` | Puts an editor of the plugin's own in place of the composer's message field. See [The message editor](#the-message-editor). |
 
 ### Commands
 
@@ -98,6 +99,68 @@ export default function setUp(modestmail) {
 ```
 
 This command shows its welcome once, then takes itself out of the bar.
+
+### The message editor
+
+The composer's message field is a `<textarea>`. A plugin can put an editor of its own in its
+place with `setMessageEditor(editor)`, where `editor` is an object with:
+
+- `element`: an `Element`. The composer shows it in the message field, `.mm-composer-message`,
+  where the textarea would be: after the field's `<span>Message</span>`.
+- `getText()`: returns the message's text, a string.
+- `setText(text)`: replaces the message's text with `text`, puts the caret at its start and
+  scrolls to the top. The composer may call it while it is closed.
+- `focus()`: moves keyboard focus into the editor.
+- `setReadOnly(readOnly)`: called with `true` while the email is being sent, when the editor must
+  not let the text change, and with `false` afterwards.
+
+Only one plugin can replace the message field, and only once. The composer takes the editor up
+the next time it opens from closed while no email is being sent, carrying over the text in the
+field. A composer that is open when the plugin calls `setMessageEditor` keeps its field until it
+has closed and opens again. If the editor's `setText` throws when the composer takes it up, the
+composer keeps its own field and reports the error.
+
+An `editor` that isn't an object, an `element` that isn't an `Element`, a `getText`, `setText`,
+`focus` or `setReadOnly` that isn't a function, or a message field that has already been
+replaced, by this plugin or another, makes `setMessageEditor` throw a `TypeError` saying what is
+wrong, so a plugin that calls it while it starts doesn't start:
+
+> The plugin plugins/plain-editor.js didn't start: setMessageEditor has already been called: the message editor was replaced once.
+
+A call that throws changes nothing.
+
+The composer's keys, Ctrl+Enter and Escape, apply to a `keydown` from inside the element too,
+unless the plugin prevents it, as [Trust](#trust) describes.
+
+With a plugin's editor, the message field is a `<div>`, not a `<label>`, so its `<span>` doesn't
+label the element: give the part of the editor that takes the text the accessible name
+"Message", such as with `aria-label="Message"`. The element sits inside the composer's `<form>`,
+so give its buttons `type="button"`, or pressing one sends the email. `core/core.css` lays out
+only a textarea in the message field, so the plugin styles its own element.
+
+```js
+// plugins/plain-editor.js
+export default function setUp(modestmail) {
+  const textarea = document.createElement("textarea");
+  textarea.className = "plain-editor";
+  textarea.setAttribute("aria-label", "Message");
+  modestmail.setMessageEditor({
+    element: textarea,
+    getText: () => textarea.value,
+    setText: (text) => {
+      textarea.value = text;
+      textarea.setSelectionRange(0, 0);
+      textarea.scrollTop = 0;
+    },
+    focus: () => textarea.focus(),
+    setReadOnly: (readOnly) => {
+      textarea.readOnly = readOnly;
+    },
+  });
+}
+```
+
+This plugin's message field is a textarea of its own, with the class `plain-editor` to style it by.
 
 ## When plugins start
 
