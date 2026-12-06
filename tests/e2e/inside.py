@@ -27,18 +27,18 @@ class ScreenshotRunner(unittest.TextTestRunner):
     resultclass = support.ScreenshotOnFailure
 
 
-def start_dev_server():
+def start_dev_server(config="tests/e2e/config.json"):
     command = [
         sys.executable, "dev/serve.py",
         "--port", "8000",
         "--stalwart", os.environ["MODESTMAIL_STALWART"],
-        "--config", "tests/e2e/config.json",
+        "--config", config,
     ]
     with open(os.path.join(support.OUTPUT, "serve.log"), "w") as log:
         return subprocess.Popen(command, cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT)
 
 
-def wait_until_answering(server, timeout=30):
+def wait_until_answering(server, timeout=30, log="tests/e2e/output/serve.log"):
     deadline = time.monotonic() + timeout
     while True:
         try:
@@ -46,7 +46,7 @@ def wait_until_answering(server, timeout=30):
                 return
         except (urllib.error.URLError, ConnectionError):
             if server.poll() is not None:
-                sys.exit("The dev server stopped; see tests/e2e/output/serve.log.")
+                sys.exit(f"The dev server stopped; see {log}.")
             if time.monotonic() > deadline:
                 sys.exit(f"The dev server didn't answer at {support.APP_URL} within {timeout} seconds.")
             time.sleep(0.2)

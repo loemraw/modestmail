@@ -33,6 +33,9 @@ jobs:
           for f in $(find web -name '*.js'); do node --check "$f" || status=1; done
           exit "$status"
 
+      - name: Explorer's coverage maths
+        run: python3 -m unittest discover -s tests/explore -p 'test_*.py'
+
       - name: End-to-end tests
         run: python3 tests/e2e/run.py
 
