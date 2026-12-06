@@ -2,6 +2,7 @@
 // front of the mail server adds its credentials.
 
 const CORE_CAPABILITY = "urn:ietf:params:jmap:core";
+const DEFAULT_MAX_CONCURRENT_UPLOAD = 4;
 const DEFAULT_MAX_OBJECTS_IN_GET = 500;
 const MAIL_CAPABILITY = "urn:ietf:params:jmap:mail";
 
@@ -49,6 +50,12 @@ function unreachable(url, error) {
  *   it sent none.
  * @property {string} eventSourceUrl The URL template of the server's event source for push (RFC 8620,
  *   section 7.3), as the server sent it, or "" if it sent none.
+ * @property {string} uploadUrl The session's uploadUrl template as the server sent it, or "" if it
+ *   sent none.
+ * @property {number | null} maxSizeUpload The largest file, in bytes, the server takes in one
+ *   upload, or null if it doesn't say.
+ * @property {number} maxConcurrentUpload How many uploads the server takes at once: its limit, or
+ *   4 if it doesn't say.
  * @property {Object} raw The parsed session as the server sent it.
  */
 
@@ -100,17 +107,24 @@ export async function fetchSession({ fetch, sessionUrl }) {
   if (typeof session.apiUrl !== "string" || session.apiUrl === "" || apiUrl === "") {
     throw new Error("The mail server's JMAP session has no API URL.");
   }
-  const maxObjectsInGet = session.capabilities?.[CORE_CAPABILITY]?.maxObjectsInGet;
+  const core = session.capabilities?.[CORE_CAPABILITY];
   return {
     username: typeof session.username === "string" ? session.username : "",
     accountId,
     apiUrl,
-    maxObjectsInGet: Number.isInteger(maxObjectsInGet) && maxObjectsInGet > 0 ? maxObjectsInGet : DEFAULT_MAX_OBJECTS_IN_GET,
+    maxObjectsInGet: isPositiveInteger(core?.maxObjectsInGet) ? core.maxObjectsInGet : DEFAULT_MAX_OBJECTS_IN_GET,
     canSend: Object.hasOwn(session.capabilities ?? {}, SUBMISSION_CAPABILITY),
     downloadUrl: typeof session.downloadUrl === "string" ? session.downloadUrl : "",
     eventSourceUrl: typeof session.eventSourceUrl === "string" ? session.eventSourceUrl : "",
+    uploadUrl: typeof session.uploadUrl === "string" ? session.uploadUrl : "",
+    maxSizeUpload: isPositiveInteger(core?.maxSizeUpload) ? core.maxSizeUpload : null,
+    maxConcurrentUpload: isPositiveInteger(core?.maxConcurrentUpload) ? core.maxConcurrentUpload : DEFAULT_MAX_CONCURRENT_UPLOAD,
     raw: session,
   };
+}
+
+function isPositiveInteger(value) {
+  return Number.isInteger(value) && value > 0;
 }
 
 /**
@@ -153,6 +167,87 @@ export async function fetchBlob({ fetch, url }) {
     throw new Error(`${url} answered HTTP ${response.status}.`);
   }
   return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
+ * Creates the function that uploads files (RFC 8620, section 6.1), sending the site's cookies.
+ *
+ * @param {Object} options
+ * @param {typeof fetch} options.fetch
+ * @param {string} options.url The upload URL, filled in from the session's uploadUrl.
+ * @param {number} options.maxConcurrent How many uploads may be in flight at once; the others wait,
+ *   and start in the order they were asked for.
+ * @returns {(body: Blob, options: {type: string, signal?: AbortSignal}) => Promise<{blobId: string, type: string, size: number}>}
+ *   Posts body with type as its Content-Type, and resolves to the blob the server made of it. An
+ *   upload whose signal aborts while it waits is never posted, and rejects with the signal's
+ *   reason; one that aborts once posted rejects as fetch does.
+ * @throws {RequestRefused} The server answered 401 or 403.
+ * @throws {Error} The server can't be reached, answered with another HTTP error (the message is
+ *   the problem's detail when it has one), or answered without a blob id.
+ */
+export function createUploader({ fetch, url, maxConcurrent }) {
+  let inFlight = 0;
+  const waiting = [];
+
+  function startWaiting() {
+    while (inFlight < maxConcurrent && waiting.length > 0) {
+      waiting.shift()();
+    }
+  }
+
+  function takeTurn(signal) {
+    return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      const stopWaiting = () => {
+        waiting.splice(waiting.indexOf(start), 1);
+        reject(signal.reason);
+      };
+      const start = () => {
+        signal?.removeEventListener("abort", stopWaiting);
+        inFlight += 1;
+        resolve();
+      };
+      signal?.addEventListener("abort", stopWaiting, { once: true });
+      waiting.push(start);
+      startWaiting();
+    });
+  }
+
+  async function post(body, type, signal) {
+    let response;
+    try {
+      response = await fetch(url, { method: "POST", headers: { "Content-Type": type }, body, signal });
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+      throw unreachable(url, error);
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new RequestRefused("The mail server refused the request.");
+    }
+    const answer = await response.json().catch(() => {
+      signal?.throwIfAborted();
+      return null;
+    });
+    if (!response.ok) {
+      throw new Error(typeof answer?.detail === "string" ? answer.detail : `${url} answered HTTP ${response.status}.`);
+    }
+    if (typeof answer?.blobId !== "string") {
+      throw new Error("The mail server's answer to an upload has no blob id.");
+    }
+    return { blobId: answer.blobId, type: answer.type, size: answer.size };
+  }
+
+  return async function upload(body, { type, signal } = {}) {
+    await takeTurn(signal);
+    try {
+      return await post(body, type, signal);
+    } finally {
+      inFlight -= 1;
+      startWaiting();
+    }
+  };
 }
 
 /**

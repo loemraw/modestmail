@@ -64,11 +64,11 @@ dark setting.
 |---|---|
 | `--page` | What everything sits on, plain-text emails included. |
 | `--text` | Words, in plain-text emails too, and the lines that matter. |
-| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, an email's address, date and recipients, an attachment's size, the note on a truncated email, the reader's notes, the command bar's note when no command matches, switched-off buttons and inputs. |
+| `--muted` | Words that support other words: the account's name in the header, a read thread's sender and subject, a row's count, date and preview, the empty Inbox's message and the limit note, an email's address, date and recipients, an attachment's size, the note on a truncated email, the reader's notes, the command bar's note when no command matches, a file's upload status, switched-off buttons and inputs. |
 | `--line` | Lines that separate. |
 | `--surface` | Something under the pointer, the open thread's row, the command bar's active command, or something switched off. |
-| `--link`, `--link-hover` | Links; `--link` also in plain-text emails. |
-| `--problem` | Something isn't working: an input marked `aria-invalid`, and the composer's problem. |
+| `--link`, `--link-hover` | Links; `--link` also in plain-text emails, and around the composer while files are dragged over it. |
+| `--problem` | Something isn't working: an input marked `aria-invalid`, the composer's problem, and a file that can't be attached. |
 | `--added`, `--mark` | Added text and search matches; defined for themes, unused by default. |
 
 ### Lines
@@ -252,25 +252,37 @@ writing: "New message", "Reply", "Reply all" or "Forward".
         <span class="mm-composer-attachment-name">notes.txt</span>
         <button type="button" class="mm-composer-attachment-remove" aria-label="Remove notes.txt">Remove</button>
       </li>
+      <li class="mm-composer-attachment is-uploading">
+        <span class="mm-composer-attachment-name">photo.jpg</span>
+        <span class="mm-composer-attachment-status">Uploading…</span>
+        <button type="button" class="mm-composer-attachment-remove" aria-label="Remove photo.jpg">Remove</button>
+      </li>
     </ul>
     <p class="mm-composer-problem" role="alert">Check these addresses: bob@</p>
     <div class="mm-composer-actions">
       <button type="submit" class="mm-send">Send</button>
+      <button type="button" class="mm-attach">Attach files</button>
+      <input type="file" multiple hidden>
       <button type="button" class="mm-discard">Discard</button>
     </div>
   </form>
 </dialog>
 ```
 
-- `.mm-composer`: the dialog; its `::backdrop` covers the app behind it.
+- `.mm-composer`: the dialog; its `::backdrop` covers the app behind it. It carries the state
+  class `is-dropping` while files are dragged over it.
 - `.mm-composer-form`: the form that holds everything else.
 - `.mm-composer-title`: the dialog's heading, which names what the composer is writing.
 - `.mm-composer-field`: a label with its text in a `<span>`, then the input it names.
 - `.mm-composer-message`: the field for the email's text, a `<textarea>`.
-- `.mm-composer-attachments`: the list of files the email carries, such as a forwarded email's
-  images and attachments. It is there only while there are some.
-- `.mm-composer-attachment`: one file in the list: its name, then its Remove button.
+- `.mm-composer-attachments`: the list of files the email carries: a forwarded email's images and
+  attachments, and files you attach. It is there only while there are some.
+- `.mm-composer-attachment`: one file in the list: its name, then its status if it has one, then
+  its Remove button. A file of your own carries the state class `is-uploading` while it uploads,
+  and `is-failed` when it can't be attached.
 - `.mm-composer-attachment-name`: the file's name, or "Attachment" when it has none.
+- `.mm-composer-attachment-status`: what is happening to a file of your own: "Uploading…", or why
+  it can't be attached. Only such files have it.
 - `.mm-composer-attachment-remove`: takes the file off the email. It is marked
   `aria-disabled="true"` while the email is being sent.
 - `.mm-composer-problem`: what stops the email from being sent, such as an address that isn't
@@ -278,8 +290,11 @@ writing: "New message", "Reply", "Reply all" or "Forward".
 - `.mm-composer-actions`: the row of buttons.
 - `.mm-send`: sends the email. It is marked `aria-disabled="true"` and says "Sending…" while the
   email is being sent, when the fields are `readonly`.
-- `.mm-discard`: closes the composer without sending, asking first if anything is written; Escape
-  does the same. It is marked `aria-disabled="true"` while the email is being sent.
+- `.mm-attach`: opens the file picker, to attach files of your own. It is there only when the
+  mail server takes uploads, and is marked `aria-disabled="true"` while the email is being sent.
+- `.mm-discard`: closes the composer without sending, asking first if anything is written or
+  attached; Escape does the same. It is marked `aria-disabled="true"` while the email is being
+  sent.
 
 ### The command bar
 
@@ -326,8 +341,8 @@ it, the buttons keeping their width.
 The composer is 40rem wide, or the window's width less 2rem if that is smaller, and at most the
 window's height less 2rem. Its fields are one above the other, each its label above its input,
 and its buttons are in a row. The message is at least 12rem tall and can be made taller. Each
-attached file is a row: its name takes the room its Remove button leaves. At 48rem and narrower
-the composer fills the screen.
+attached file is a row, its name taking the room its Remove button leaves, with its status, if
+any, on a line of its own under them. At 48rem and narrower the composer fills the screen.
 
 The command bar is 36rem wide, or the window's width less 2rem if that is smaller. Its top is a
 tenth of the window's height down, and it is at most four fifths of the window's height tall. Its

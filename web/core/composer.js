@@ -11,19 +11,30 @@ import {
 } from "./compose.js";
 import { h } from "./dom.js";
 import { MethodError, RequestRefused, SUBMISSION_CAPABILITY } from "./jmap.js";
+import { formatSize } from "./thread.js";
 
 const DISCARD_QUESTION = "Discard this message?";
 const REFUSED = "The mail server refused the request. Reload the page and sign in again.";
 const NEW_MESSAGE = "New message";
+const STATE_CLASSES = { uploading: "is-uploading", failed: "is-failed" };
 
 let composer = null;
+
+// A file of your own as the email carries it; a forwarded part is carried as it is.
+function carriedPart(attachment) {
+  return "state" in attachment ? { blobId: attachment.blobId, type: attachment.type, name: attachment.name } : attachment;
+}
 
 /**
  * Opens the page's one composer. Escape in it does what its Discard button does.
  *
- * With values in `initial`, the composer is filled with them; if it already holds a written
- * message, it asks first, and keeps that message if the answer is no. With no values, the
- * composer is shown as it is. While a message is being sent, the composer is only shown.
+ * With values in `initial`, the composer is filled with them; if it already holds a message with
+ * anything written or attached, it asks first, and keeps that message if the answer is no. With no
+ * values, the composer is shown as it is. While a message is being sent, the composer is only
+ * shown.
+ *
+ * Files of your own, chosen with Attach files or dropped on the composer, are uploaded as soon as
+ * they are added, and Send waits for them.
  *
  * Besides the fields, `initial` holds what is kept with the message until it is sent or
  * discarded: the composer's title, the attachments carried over from another email, the
@@ -32,6 +43,10 @@ let composer = null;
  * @param {Object} options
  * @param {(methodCalls: Array, options?: {using?: string[]}) => Promise<Object>} options.request
  * @param {string} options.username The session's username, which chooses the identity to send from.
+ * @param {{upload: (body: Blob, options: {type: string, signal: AbortSignal}) => Promise<{blobId: string}>,
+ *   maxSize: number | null} | null} options.uploader `upload` uploads each file you attach, and
+ *   `maxSize` is the largest it takes in bytes, or null if no limit is known. null when the mail
+ *   server takes no uploads.
  * @param {Object} [options.initial]
  * @param {string} [options.initial.to]
  * @param {string} [options.initial.cc]
@@ -44,9 +59,9 @@ let composer = null;
  * @param {{emailId: string, keyword: string}} [options.initial.answers] The email to give the keyword
  *   once the message is sent.
  */
-export function openComposer({ request, username, initial = {} }) {
+export function openComposer({ request, username, uploader, initial = {} }) {
   composer ??= createComposer();
-  composer.open({ request, username, initial });
+  composer.open({ request, username, uploader, initial });
 }
 
 function createComposer() {
@@ -57,6 +72,7 @@ function createComposer() {
   let threading = {};
   let answers = null;
   let attachmentList = null;
+  let removeButtonOf = new Map();
 
   const fields = {
     to: h("input", { name: "to", type: "text", autocomplete: "off" }),
@@ -65,13 +81,24 @@ function createComposer() {
     body: h("textarea", { name: "body" }),
   };
   const sendButton = h("button", { type: "submit", class: "mm-send" }, "Send");
+  const attachButton = h("button", { type: "button", class: "mm-attach", onClick: chooseFiles }, "Attach files");
+  const fileInput = h("input", { type: "file", multiple: true, hidden: true, onChange: attachChosenFiles });
   const discardButton = h("button", { type: "button", class: "mm-discard", onClick: discard }, "Discard");
   const actions = h("div", { class: "mm-composer-actions" }, sendButton, discardButton);
   const title = h("h2", { class: "mm-composer-title" }, NEW_MESSAGE);
   const messageField = field("Message", fields.body, "mm-composer-message");
   const dialog = h(
     "dialog",
-    { class: "mm-composer", "aria-label": NEW_MESSAGE, onKeydown: followKey, onCancel: discardOnCloseRequest },
+    {
+      class: "mm-composer",
+      "aria-label": NEW_MESSAGE,
+      onKeydown: followKey,
+      onCancel: discardOnCloseRequest,
+      onDragenter: dragFilesOver,
+      onDragover: dragFilesOver,
+      onDragleave: dragOut,
+      onDrop: dropFiles,
+    },
     h(
       "form",
       { class: "mm-composer-form", onSubmit: submit },
@@ -89,8 +116,8 @@ function createComposer() {
     return h("label", { class: extraClass ? `mm-composer-field ${extraClass}` : "mm-composer-field" }, h("span", {}, label), input);
   }
 
-  function hasText() {
-    return Object.values(fields).some((input) => input.value !== "");
+  function hasContent() {
+    return Object.values(fields).some((input) => input.value !== "") || attachments.length > 0;
   }
 
   function fill(values) {
@@ -99,6 +126,7 @@ function createComposer() {
     }
     title.textContent = values.title ?? NEW_MESSAGE;
     dialog.setAttribute("aria-label", title.textContent);
+    stopUploads(attachments);
     attachments = values.attachments ?? [];
     threading = { inReplyTo: values.inReplyTo, references: values.references };
     answers = values.answers ?? null;
@@ -107,8 +135,10 @@ function createComposer() {
   }
 
   function showAttachments() {
+    const [focusedAttachment] = [...removeButtonOf].find(([, button]) => button === document.activeElement) ?? [];
     attachmentList?.remove();
     attachmentList = null;
+    removeButtonOf = new Map();
     if (attachments.length === 0) {
       return;
     }
@@ -117,31 +147,134 @@ function createComposer() {
       { class: "mm-composer-attachments", "aria-label": "Attachments" },
       attachments.map((attachment) => {
         const name = attachment.name || "Attachment";
+        const stateClass = STATE_CLASSES[attachment.state];
+        const status = attachment.state === "uploading" ? "Uploading…" : attachment.problem;
+        const removeButton = h(
+          "button",
+          {
+            type: "button",
+            class: "mm-composer-attachment-remove",
+            "aria-label": `Remove ${name}`,
+            "aria-disabled": sending && "true",
+            onClick: () => removeAttachment(attachment),
+          },
+          "Remove",
+        );
+        removeButtonOf.set(attachment, removeButton);
         return h(
           "li",
-          { class: "mm-composer-attachment" },
+          { class: stateClass ? `mm-composer-attachment ${stateClass}` : "mm-composer-attachment" },
           h("span", { class: "mm-composer-attachment-name" }, name),
-          h(
-            "button",
-            {
-              type: "button",
-              class: "mm-composer-attachment-remove",
-              "aria-label": `Remove ${name}`,
-              "aria-disabled": sending && "true",
-              onClick: () => removeAttachment(attachment),
-            },
-            "Remove",
-          ),
+          status && h("span", { class: "mm-composer-attachment-status" }, status),
+          removeButton,
         );
       }),
     );
     messageField.after(attachmentList);
+    removeButtonOf.get(focusedAttachment)?.focus();
+  }
+
+  function canAttach() {
+    return !sending && Boolean(account?.uploader);
+  }
+
+  function attachFiles(files) {
+    if (!canAttach()) {
+      return;
+    }
+    const { upload, maxSize } = account.uploader;
+    for (const file of files) {
+      const attachment = {
+        name: file.name,
+        type: file.type || "application/octet-stream",
+        state: "uploading",
+        blobId: null,
+        problem: null,
+        controller: null,
+        done: null,
+      };
+      if (maxSize !== null && file.size > maxSize) {
+        attachment.state = "failed";
+        attachment.problem = `Too large: the mail server takes files up to ${formatSize(maxSize)}.`;
+      } else {
+        attachment.controller = new AbortController();
+        attachment.done = upload(file, { type: attachment.type, signal: attachment.controller.signal }).then(
+          ({ blobId }) => updateAttachment(attachment, { state: "ready", blobId }),
+          (error) => {
+            const message = error instanceof RequestRefused ? REFUSED : error.message;
+            updateAttachment(attachment, { state: "failed", problem: `Couldn't upload: ${message}` });
+          },
+        );
+      }
+      attachments = [...attachments, attachment];
+    }
+    showAttachments();
+  }
+
+  function updateAttachment(attachment, changes) {
+    if (attachment.controller.signal.aborted) {
+      return;
+    }
+    Object.assign(attachment, changes);
+    showAttachments();
+  }
+
+  function stopUploads(list) {
+    for (const attachment of list) {
+      if (attachment.state === "uploading") {
+        attachment.controller.abort();
+      }
+    }
+  }
+
+  function chooseFiles() {
+    if (sending) {
+      return;
+    }
+    fileInput.click();
+  }
+
+  function attachChosenFiles() {
+    const files = [...fileInput.files];
+    fileInput.value = "";
+    attachFiles(files);
+  }
+
+  function carriesFiles(event) {
+    return event.dataTransfer?.types.includes("Files") ?? false;
+  }
+
+  // Dropped files are taken even when they can't be attached, or the browser would open them.
+  function dragFilesOver(event) {
+    if (!carriesFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (canAttach()) {
+      dialog.classList.add("is-dropping");
+    }
+  }
+
+  function dragOut(event) {
+    if (!dialog.contains(event.relatedTarget)) {
+      dialog.classList.remove("is-dropping");
+    }
+  }
+
+  function dropFiles(event) {
+    dialog.classList.remove("is-dropping");
+    if (!carriesFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    attachFiles(event.dataTransfer.files);
   }
 
   function removeAttachment(attachment) {
     if (sending) {
       return;
     }
+    stopUploads([attachment]);
     const position = attachments.indexOf(attachment);
     attachments = attachments.filter((kept) => kept !== attachment);
     showAttachments();
@@ -169,12 +302,18 @@ function createComposer() {
     (fields.to.value === "" ? fields.to : fields.body).focus();
   }
 
-  function open({ request, username, initial }) {
+  function open({ request, username, uploader, initial }) {
     let filledBody = false;
     if (!sending) {
-      account = { request, username };
+      account = { request, username, uploader };
+      if (uploader) {
+        sendButton.after(attachButton, fileInput);
+      } else {
+        attachButton.remove();
+        fileInput.remove();
+      }
       const hasInitialValues = Object.keys(fields).some((name) => (initial[name] ?? "") !== "");
-      if (!hasText() || (hasInitialValues && confirm(DISCARD_QUESTION))) {
+      if (!hasContent() || (hasInitialValues && confirm(DISCARD_QUESTION))) {
         fill(initial);
         filledBody = fields.body.value !== "";
       }
@@ -187,7 +326,7 @@ function createComposer() {
   }
 
   function discard() {
-    if (sending || (hasText() && !confirm(DISCARD_QUESTION))) {
+    if (sending || (hasContent() && !confirm(DISCARD_QUESTION))) {
       return;
     }
     fill({});
@@ -241,7 +380,7 @@ function createComposer() {
       input.readOnly = value;
     }
     const removeButtons = attachmentList?.querySelectorAll(".mm-composer-attachment-remove") ?? [];
-    for (const button of [sendButton, discardButton, ...removeButtons]) {
+    for (const button of [sendButton, attachButton, discardButton, ...removeButtons]) {
       if (value) {
         button.setAttribute("aria-disabled", "true");
       } else {
@@ -296,17 +435,26 @@ function createComposer() {
       setProblem("Add at least one recipient.");
       return;
     }
+    setProblem(null);
+    setSending(true);
+    const uploading = attachments.filter((attachment) => attachment.state === "uploading");
+    await Promise.allSettled(uploading.map((attachment) => attachment.done));
+    const unattached = attachments.filter((attachment) => attachment.state === "failed");
+    if (unattached.length > 0) {
+      setSending(false);
+      const names = unattached.map((attachment) => attachment.name).join(", ");
+      setProblem(`These files couldn't be attached: ${names}. Remove them to send.`);
+      return;
+    }
     const message = {
       to: to.addresses,
       cc: cc.addresses,
       subject: fields.subject.value,
       body: fields.body.value,
       ...threading,
-      attachments,
+      attachments: attachments.map(carriedPart),
     };
     const answered = answers;
-    setProblem(null);
-    setSending(true);
     try {
       const setup = await fetchSendingSetup(account.request, account.username);
       const created = await account.request([buildEmailCall({ ...setup, ...message })]);
