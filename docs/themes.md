@@ -299,8 +299,9 @@ writing: "New message", "Reply", "Reply all" or "Forward".
 ### The command bar
 
 The command bar is a modal `<dialog>` that lists every command that can run now and runs the one
-picked. Ctrl+K or ⌘K, or `.mm-commands` in the header, opens it. It is added at the end of the
-`<body>`, outside `.mm-app`, the first time it opens:
+picked. Ctrl+K or ⌘K, or `.mm-commands` in the header, opens it. Escape, or a click or tap
+outside it, closes it. It is added at the end of the `<body>`, outside `.mm-app`, the first time
+it opens:
 
 ```
 <dialog class="mm-command-bar" aria-label="Commands">

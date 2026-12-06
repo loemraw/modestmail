@@ -21,6 +21,7 @@ export function createCommandBar({ commands, reportProblem }) {
   let matching = [];
   let active = 0;
   let focusBefore = null;
+  let pressedOutside = false;
 
   function build() {
     const input = h("input", {
@@ -54,6 +55,8 @@ export function createCommandBar({ commands, reportProblem }) {
         "aria-label": "Commands",
         onClose: giveFocusBack,
         onMousedown: keepPressFromInput,
+        onPointerdown: notePress,
+        onClick: closeOnClickOutside,
         onFocusin: keepFocusInInput,
       },
       input,
@@ -68,6 +71,28 @@ export function createCommandBar({ commands, reportProblem }) {
   function keepPressFromInput(event) {
     if (event.target !== bar.input && event.target !== bar.list) {
       event.preventDefault();
+    }
+  }
+
+  // A click on the backdrop targets the dialog, as one on its padding does, so the point tells
+  // them apart.
+  function isOutsideBar(event) {
+    const box = bar.dialog.getBoundingClientRect();
+    return (
+      event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom
+    );
+  }
+
+  function notePress(event) {
+    pressedOutside = isOutsideBar(event);
+  }
+
+  function closeOnClickOutside(event) {
+    if (event.target === bar.dialog && pressedOutside && isOutsideBar(event)) {
+      close();
     }
   }
 
