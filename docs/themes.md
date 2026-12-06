@@ -278,8 +278,8 @@ writing: "New message", "Reply", "Reply all" or "Forward".
 - `.mm-composer-actions`: the row of buttons.
 - `.mm-send`: sends the email. It is marked `aria-disabled="true"` and says "Sending…" while the
   email is being sent, when the fields are `readonly`.
-- `.mm-discard`: closes the composer without sending, asking first if anything is written. It is
-  marked `aria-disabled="true"` while the email is being sent.
+- `.mm-discard`: closes the composer without sending, asking first if anything is written; Escape
+  does the same. It is marked `aria-disabled="true"` while the email is being sent.
 
 ### The command bar
 

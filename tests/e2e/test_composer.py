@@ -54,6 +54,10 @@ class ComposerTests(support.PageTestCase):
         self.page.locator(".mm-compose").click()
         expect(self.composer()).to_be_visible()
 
+    def request_close(self):
+        """Asks the composer to close the way a close request other than Escape does."""
+        self.composer().evaluate("(dialog) => dialog.requestClose()")
+
     def write(self, to, subject, body=BODY, cc=""):
         self.field("to").fill(to)
         self.field("cc").fill(cc)
@@ -234,20 +238,92 @@ class ComposerTests(support.PageTestCase):
         expect(self.composer()).to_be_visible()
         self.assertEqual(self.page_errors, [])
 
-    def test_escape_closes_without_asking_and_keeps_the_message(self):
+    def test_escape_with_nothing_written_closes_without_asking(self):
         questions = self.record_questions()
         self.open_composer()
-        values = {"to": support.USER, "subject": "Plans for Saturday", "body": BODY}
-        self.write(values["to"], values["subject"], values["body"])
 
         self.page.keyboard.press("Escape")
 
         expect(self.composer()).to_be_hidden()
         self.assertEqual(questions, [])
+        self.assertEqual(self.page_errors, [])
+
+    def test_escape_asks_before_discarding_a_written_message(self):
+        questions = []
+        self.open_composer()
+        values = {"to": support.USER, "subject": "Plans for Saturday", "body": BODY}
+        self.write(values["to"], values["subject"], values["body"])
+        self.field("body").evaluate("(body) => body.setSelectionRange(5, 5)")
+
+        self.answer_the_next_question(False, questions)
+        self.page.keyboard.press("Escape")
+
+        expect(self.composer()).to_be_visible()
+        self.assertEqual(questions, [DISCARD_QUESTION])
+        self.expect_fields(values)
+        self.assertEqual(self.field("body").evaluate("(body) => [body.selectionStart, body.selectionEnd]"), [5, 5])
+
+        self.answer_the_next_question(True, questions)
+        self.page.keyboard.press("Escape")
+
+        expect(self.composer()).to_be_hidden()
+        self.assertEqual(questions, [DISCARD_QUESTION, DISCARD_QUESTION])
         self.page.locator(".mm-compose").click()
         expect(self.composer()).to_be_visible()
-        self.expect_fields(values)
+        self.expect_fields({})
+        self.assertEqual(self.page_errors, [])
+
+    def test_an_escape_that_ends_a_composition_neither_asks_nor_closes(self):
+        questions = self.record_questions()
+        self.open_composer()
+        self.field("to").fill(support.USER)
+        self.field("body").click()
+        cdp = self.page.context.new_cdp_session(self.page)
+        escape = {"key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27, "nativeVirtualKeyCode": 27}
+
+        cdp.send("Input.imeSetComposition", {"text": "かな", "selectionStart": 2, "selectionEnd": 2})
+        cdp.send("Input.dispatchKeyEvent", {"type": "rawKeyDown", **escape})
+        cdp.send("Input.dispatchKeyEvent", {"type": "keyUp", **escape})
+
+        self.page.wait_for_timeout(300)
+        expect(self.composer()).to_be_visible()
+        expect(self.field("to")).to_have_value(support.USER)
         self.assertEqual(questions, [])
+        self.assertEqual(self.page_errors, [])
+
+    def test_a_close_request_with_nothing_written_closes_without_asking(self):
+        questions = self.record_questions()
+        self.open_composer()
+
+        self.request_close()
+
+        expect(self.composer()).to_be_hidden()
+        self.assertEqual(questions, [])
+        self.assertEqual(self.page_errors, [])
+
+    def test_a_close_request_asks_before_discarding_a_written_message(self):
+        questions = []
+        self.open_composer()
+        values = {"to": support.USER, "subject": "Plans for Saturday", "body": BODY}
+        self.write(values["to"], values["subject"], values["body"])
+        self.field("body").evaluate("(body) => body.setSelectionRange(5, 5)")
+
+        self.answer_the_next_question(False, questions)
+        self.request_close()
+
+        expect(self.composer()).to_be_visible()
+        self.assertEqual(questions, [DISCARD_QUESTION])
+        self.expect_fields(values)
+        self.assertEqual(self.field("body").evaluate("(body) => [body.selectionStart, body.selectionEnd]"), [5, 5])
+
+        self.answer_the_next_question(True, questions)
+        self.request_close()
+
+        expect(self.composer()).to_be_hidden()
+        self.assertEqual(questions, [DISCARD_QUESTION, DISCARD_QUESTION])
+        self.page.locator(".mm-compose").click()
+        expect(self.composer()).to_be_visible()
+        self.expect_fields({})
         self.assertEqual(self.page_errors, [])
 
     def test_discard_asks_before_clearing_the_message(self):
@@ -426,16 +502,15 @@ class ComposerTests(support.PageTestCase):
         self.assertEqual(questions, [])
 
         self.page.keyboard.press("Escape")
-        expect(self.composer()).to_be_hidden()
-        self.page.locator(".mm-compose").click()
+        expect(self.composer()).to_be_visible()
+        self.request_close()
         expect(self.composer()).to_be_visible()
         self.expect_fields(values)
         for name in FIELDS:
             expect(self.field(name)).not_to_be_editable()
         expect(send).to_have_text("Sending…")
+        self.assertEqual(questions, [])
 
-        self.page.keyboard.press("Escape")
-        expect(self.composer()).to_be_hidden()
         held[0].fulfill(status=500, content_type="application/problem+json", body=SERVER_BUSY)
 
         expect(self.composer()).to_be_visible()

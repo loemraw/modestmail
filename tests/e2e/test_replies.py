@@ -522,7 +522,7 @@ class ReplyTests(RepliesTestCase):
             with self.subTest(rule):
                 self.assertEqual(self.page.evaluate(HTML_TO_TEXT, html), text)
 
-    def test_reply_asks_before_replacing_a_kept_message_and_keeps_it_when_told_no(self):
+    def test_reply_asks_before_replacing_a_written_message_and_keeps_it_when_told_no(self):
         page = self.page
         questions = []
         support.open_inbox(page)
@@ -532,11 +532,12 @@ class ReplyTests(RepliesTestCase):
         for name in FIELDS:
             self.field(name).fill(values[name])
         self.field("body").evaluate("(body) => body.setSelectionRange(5, 5)")
-        page.keyboard.press("Escape")
-        expect(self.composer()).to_be_hidden()
+        # The open composer covers the reply button, so a click from page script stands in for a
+        # plugin opening a reply while a message is being written.
+        reply = page.locator(".mm-email .mm-reply")
 
         self.answer_the_next_question(False, questions)
-        page.locator(".mm-email .mm-reply").click()
+        reply.evaluate("(button) => button.click()")
 
         self.expect_title("New message")
         for name in FIELDS:
@@ -544,10 +545,8 @@ class ReplyTests(RepliesTestCase):
         self.assertEqual(questions, [DISCARD_QUESTION])
         self.assertEqual(self.message_caret_and_scroll()[:2], [5, 5])
 
-        page.keyboard.press("Escape")
-        expect(self.composer()).to_be_hidden()
         self.answer_the_next_question(True, questions)
-        page.locator(".mm-email .mm-reply").click()
+        reply.evaluate("(button) => button.click()")
 
         self.expect_title("Reply")
         expect(self.field("subject")).to_have_value(f"Re: {LUNCH}")

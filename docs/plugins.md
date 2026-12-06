@@ -123,13 +123,13 @@ only plugins you trust.
 What a plugin can rely on from one version of modestmail to the next is the API above, and the
 page's structure and classes in [themes.md](themes.md). Anything else in the page may change.
 
-The core's key handlers, such as Ctrl+K and the composer's Ctrl+Enter, leave alone a `keydown`
-that a plugin has already called `preventDefault()` on. A plugin that listens in the capture phase
-and prevents a key owns it. Keys pressed inside an email's frame, except while typing in a field
-the email contains, arrive in the page as a copy: a `keydown` on the frame element with the same
-`key`, `code`, modifier keys and `repeat`. Preventing the copy prevents the original. Match on
-`key`, because the copy has no `keyCode`. This plugin makes Ctrl+G go to the Inbox while a thread
-is open, and leaves the key alone otherwise:
+The core's key handlers, such as Ctrl+K and the composer's Ctrl+Enter and Escape, leave alone a
+`keydown` that a plugin has already called `preventDefault()` on. A plugin that listens in the
+capture phase and prevents a key owns it. Keys pressed inside an email's frame, except while typing
+in a field the email contains, arrive in the page as a copy: a `keydown` on the frame element with
+the same `key`, `code`, modifier keys and `repeat`. Preventing the copy prevents the original.
+Match on `key`, because the copy has no `keyCode`. This plugin makes Ctrl+G go to the Inbox while a
+thread is open, and leaves the key alone otherwise:
 
 ```js
 // plugins/inbox-key.js
