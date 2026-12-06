@@ -187,6 +187,11 @@ class CommandBarTestCase(PluginPageTestCase):
         support.open_inbox(self.page)
         support.open_thread(self.page, THREAD)
 
+    def point_below_the_bar(self):
+        box = self.bar().bounding_box()
+        height = self.page.viewport_size["height"]
+        return box["x"] + box["width"] / 2, (box["y"] + box["height"] + height) / 2
+
     def expect_active(self, title, index):
         expect(self.active()).to_have_text(title)
         expect(self.page.locator(".mm-command.is-active")).to_have_text([title])
@@ -582,6 +587,33 @@ class CommandBarTests(CommandBarTestCase):
         expect(self.bar()).to_be_hidden()
         expect(button).to_be_focused()
         self.assertEqual(self.page_errors, [])
+
+    def test_a_click_outside_the_bar_closes_it_and_focus_goes_back_to_where_it_was(self):
+        support.open_inbox(self.page)
+        row = self.page.locator(".mm-row").first
+        row.focus()
+        self.open_bar()
+        x, y = self.point_below_the_bar()
+
+        self.page.mouse.click(x, y)
+
+        expect(self.bar()).to_be_hidden()
+        expect(row).to_be_focused()
+        self.assertEqual(self.page_errors, [])
+
+    def test_a_press_in_the_input_released_outside_the_bar_leaves_it_open(self):
+        support.open_inbox(self.page)
+        self.open_bar()
+        x, y = self.point_below_the_bar()
+        field = self.input().bounding_box()
+
+        self.page.mouse.move(field["x"] + field["width"] / 2, field["y"] + field["height"] / 2)
+        self.page.mouse.down()
+        self.page.mouse.move(x, y)
+        self.page.mouse.up()
+
+        expect(self.bar()).to_be_visible()
+        expect(self.input()).to_be_focused()
 
     def test_nothing_matching_says_so_and_enter_runs_nothing(self):
         support.open_inbox(self.page)
@@ -1235,6 +1267,23 @@ class KeyOwningPluginTests(CommandBarTestCase):
         self.page.keyboard.press("Escape")
         expect(composer).to_be_visible()
         self.assertEqual(questions, ["Discard this message?"])
+        self.assertEqual(self.page_errors, [])
+
+
+class CommandBarTouchTests(CommandBarTestCase):
+    context_options = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True}
+
+    def test_a_tap_outside_the_bar_closes_it_and_focus_goes_back_to_the_commands_button(self):
+        support.open_inbox(self.page)
+        button = self.page.locator(".mm-commands")
+        button.tap()
+        expect(self.input()).to_be_focused()
+        x, y = self.point_below_the_bar()
+
+        self.page.touchscreen.tap(x, y)
+
+        expect(self.bar()).to_be_hidden()
+        expect(button).to_be_focused()
         self.assertEqual(self.page_errors, [])
 
 
