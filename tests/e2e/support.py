@@ -12,6 +12,7 @@ import struct
 import sys
 import time
 import unittest
+import urllib.parse
 import zlib
 
 from playwright.sync_api import expect, sync_playwright
@@ -317,6 +318,17 @@ def email_parts(email_id):
         },
     )["list"][0]
     return found["htmlBody"] + found["attachments"]
+
+
+def download(blob_id):
+    """The content of one of the test account's blobs, downloaded from the test Stalwart directly."""
+    client = mail_client()
+    base_url = os.environ["MODESTMAIL_STALWART"]
+    session = json.loads(stalwart.http_request("GET", base_url + "/jmap/session", headers=client.auth_headers))
+    values = {"accountId": client.account_id, "blobId": blob_id, "name": "file", "type": "application/octet-stream"}
+    template = stalwart.with_origin(session["downloadUrl"], base_url)
+    url = re.sub(r"\{(\w+)\}", lambda match: urllib.parse.quote(values[match[1]], safe=""), template)
+    return stalwart.http_request("GET", url, headers=client.auth_headers)
 
 
 def png(width, height):
