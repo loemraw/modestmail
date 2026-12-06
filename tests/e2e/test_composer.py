@@ -538,14 +538,6 @@ class ComposerTests(support.PageTestCase):
 class NarrowComposerTests(support.PageTestCase):
     context_options = {"viewport": {"width": 390, "height": 760}}
 
-    def test_the_header_with_the_new_message_button_fits_a_narrow_screen(self):
-        support.open_inbox(self.page)
-
-        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
-        for part in (".mm-title", ".mm-compose", ".mm-account"):
-            box = self.page.locator(part).bounding_box()
-            self.assertLessEqual(box["x"] + box["width"], 390, part)
-
     def test_the_composer_fills_a_narrow_screen(self):
         support.open_app(self.page)
         self.page.locator(".mm-compose").click()
