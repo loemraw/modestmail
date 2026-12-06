@@ -347,7 +347,8 @@ any, on a line of its own under them. At 48rem and narrower the composer fills t
 The command bar is 36rem wide, or the window's width less 2rem if that is smaller. Its top is a
 tenth of the window's height down, and it is at most four fifths of the window's height tall. Its
 input is above the list and as wide as the bar, and the list scrolls when the bar has no room for
-all of it.
+all of it. While the composer or the command bar is open, the page behind it doesn't stretch,
+bounce or refresh when a swipe on the backdrop reaches its end.
 
 The notices sit over the panes, in their top right corner, under the header. They stack one
 above the other, each 24rem wide or the window's width less 2rem, whichever is narrower, with its

@@ -221,6 +221,15 @@ class CommandBarTestCase(PluginPageTestCase):
         expect(self.page.locator(".mm-thread")).to_have_count(0)
         expect(self.page.locator(".mm-item.is-selected")).to_have_count(0)
 
+    def expect_overscroll(self, value):
+        self.assertEqual(
+            self.page.evaluate(
+                "[document.documentElement, document.body]"
+                ".map((element) => getComputedStyle(element).overscrollBehaviorY)"
+            ),
+            [value, value],
+        )
+
 
 class CommandBarTests(CommandBarTestCase):
     def test_control_k_opens_the_bar_with_the_input_focused_and_closes_it_again(self):
@@ -638,6 +647,18 @@ class CommandBarTests(CommandBarTestCase):
         self.expect_active("Command 40", 40)
         expect(self.options().last).to_be_in_viewport()
         expect(self.input()).to_be_in_viewport()
+        self.assertEqual(self.page_errors, [])
+
+    def test_while_the_bar_is_open_the_page_behind_it_doesnt_overscroll(self):
+        support.open_inbox(self.page)
+        self.expect_overscroll("auto")
+
+        self.open_bar()
+        self.expect_overscroll("none")
+
+        self.page.keyboard.press("Escape")
+        expect(self.bar()).to_be_hidden()
+        self.expect_overscroll("auto")
         self.assertEqual(self.page_errors, [])
 
 
