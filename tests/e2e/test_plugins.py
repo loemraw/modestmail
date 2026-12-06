@@ -376,5 +376,5 @@ class NarrowPluginTests(PluginPageTestCase):
         self.page.mouse.wheel(0, 2000)
         expect(notices.last).to_be_in_viewport()
         self.assertGreater(area.evaluate("area => area.scrollTop"), 0)
-        expect(self.page.locator(".mm-title")).to_be_in_viewport()
+        expect(self.page.locator(".mm-commands")).to_be_in_viewport()
         self.assertEqual(self.page_errors, [])
