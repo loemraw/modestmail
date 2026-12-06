@@ -325,6 +325,25 @@ class ComposerTests(support.PageTestCase):
         self.expect_fields({})
         self.assertEqual(self.page_errors, [])
 
+    def test_while_the_composer_is_open_the_page_behind_it_doesnt_overscroll(self):
+        def overscroll():
+            return self.page.evaluate(
+                "[document.documentElement, document.body]"
+                ".map((element) => getComputedStyle(element).overscrollBehaviorY)"
+            )
+
+        support.open_app(self.page)
+        self.assertEqual(overscroll(), ["auto", "auto"])
+
+        self.page.locator(".mm-compose").click()
+        expect(self.composer()).to_be_visible()
+        self.assertEqual(overscroll(), ["none", "none"])
+
+        self.composer().locator(".mm-discard").click()
+        expect(self.composer()).to_be_hidden()
+        self.assertEqual(overscroll(), ["auto", "auto"])
+        self.assertEqual(self.page_errors, [])
+
     def test_discard_asks_before_clearing_the_message(self):
         questions = []
         self.open_composer()

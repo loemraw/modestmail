@@ -12,6 +12,13 @@
     margin: 0;
   }
 
+  /* While a modal dialog is open, a swipe on its backdrop neither stretches the page behind it
+     nor pulls it to refresh. Browsers take the viewport's overscroll from one or the other. */
+  html:has(dialog:modal),
+  html:has(dialog:modal) body {
+    overscroll-behavior: none;
+  }
+
   /* ---------- The app: header, then the panes with the notices over them ---------- */
 
   .mm-app {
