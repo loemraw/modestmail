@@ -15,8 +15,53 @@ import { MethodError, RequestRefused, SUBMISSION_CAPABILITY } from "./jmap.js";
 const DISCARD_QUESTION = "Discard this message?";
 const REFUSED = "The mail server refused the request. Reload the page and sign in again.";
 const NEW_MESSAGE = "New message";
+const EDITOR_METHODS = ["getText", "setText", "focus", "setReadOnly"];
 
 let composer = null;
+let replacementEditor = null;
+let messageEditorReplaced = false;
+
+/**
+ * @typedef {Object} MessageEditor
+ * @property {Element} element  shown in the message field, where the textarea would be
+ * @property {() => string} getText  the message's text
+ * @property {(text: string) => void} setText  replaces the text, puts the caret at its start and
+ *   scrolls to the top; called while the composer is closed too
+ * @property {() => void} focus  moves keyboard focus into the editor
+ * @property {(readOnly: boolean) => void} setReadOnly  true while the email is being sent, when the
+ *   text must not change; false afterwards
+ */
+
+/**
+ * Keeps a plugin's editor to replace the composer's message field, a textarea. The composer takes
+ * it up when it next opens from closed while no email is being sent, carrying over the field's
+ * text; until then it keeps its field. If the editor's setText throws then, the composer keeps
+ * its field for good and reports the error.
+ *
+ * Throws a TypeError naming the problem when editor isn't an object, its element isn't an Element,
+ * one of getText, setText, focus and setReadOnly isn't a function, or the editor has already been
+ * replaced. A call that throws changes nothing.
+ *
+ * @param {MessageEditor} editor
+ */
+export function setMessageEditor(editor) {
+  if (typeof editor !== "object" || editor === null) {
+    throw new TypeError("setMessageEditor needs an object.");
+  }
+  if (!(editor.element instanceof Element)) {
+    throw new TypeError("setMessageEditor needs element: a DOM Element.");
+  }
+  for (const method of EDITOR_METHODS) {
+    if (typeof editor[method] !== "function") {
+      throw new TypeError(`setMessageEditor needs ${method}: a function.`);
+    }
+  }
+  if (messageEditorReplaced) {
+    throw new TypeError("setMessageEditor has already been called: the message editor was replaced once.");
+  }
+  messageEditorReplaced = true;
+  replacementEditor = editor;
+}
 
 /**
  * Opens the page's one composer. Escape in it does what its Discard button does.
@@ -49,6 +94,23 @@ export function openComposer({ request, username, initial = {} }) {
   composer.open({ request, username, initial });
 }
 
+function createTextareaEditor() {
+  const textarea = h("textarea", { name: "body" });
+  return {
+    element: textarea,
+    getText: () => textarea.value,
+    setText: (text) => {
+      textarea.value = text;
+      textarea.setSelectionRange(0, 0);
+      textarea.scrollTop = 0;
+    },
+    focus: () => textarea.focus(),
+    setReadOnly: (readOnly) => {
+      textarea.readOnly = readOnly;
+    },
+  };
+}
+
 function createComposer() {
   let account = null;
   let sending = false;
@@ -62,13 +124,13 @@ function createComposer() {
     to: h("input", { name: "to", type: "text", autocomplete: "off" }),
     cc: h("input", { name: "cc", type: "text", autocomplete: "off" }),
     subject: h("input", { name: "subject", type: "text" }),
-    body: h("textarea", { name: "body" }),
   };
+  let editor = createTextareaEditor();
   const sendButton = h("button", { type: "submit", class: "mm-send" }, "Send");
   const discardButton = h("button", { type: "button", class: "mm-discard", onClick: discard }, "Discard");
   const actions = h("div", { class: "mm-composer-actions" }, sendButton, discardButton);
   const title = h("h2", { class: "mm-composer-title" }, NEW_MESSAGE);
-  const messageField = field("Message", fields.body, "mm-composer-message");
+  let messageField = field("Message", editor.element, "mm-composer-message");
   const dialog = h(
     "dialog",
     { class: "mm-composer", "aria-label": NEW_MESSAGE, onKeydown: followKey, onCancel: discardOnCloseRequest },
@@ -90,13 +152,14 @@ function createComposer() {
   }
 
   function hasText() {
-    return Object.values(fields).some((input) => input.value !== "");
+    return Object.values(fields).some((input) => input.value !== "") || editor.getText() !== "";
   }
 
   function fill(values) {
     for (const [name, input] of Object.entries(fields)) {
       input.value = values[name] ?? "";
     }
+    editor.setText(values.body ?? "");
     title.textContent = values.title ?? NEW_MESSAGE;
     dialog.setAttribute("aria-label", title.textContent);
     attachments = values.attachments ?? [];
@@ -149,7 +212,7 @@ function createComposer() {
     if (removeButtons.length > 0) {
       removeButtons[Math.min(position, removeButtons.length - 1)].focus();
     } else {
-      fields.body.focus();
+      editor.focus();
     }
   }
 
@@ -166,24 +229,42 @@ function createComposer() {
     if (!dialog.open) {
       dialog.showModal();
     }
-    (fields.to.value === "" ? fields.to : fields.body).focus();
+    (fields.to.value === "" ? fields.to : editor).focus();
   }
 
   function open({ request, username, initial }) {
-    let filledBody = false;
+    if (replacementEditor !== null && editor !== replacementEditor && !dialog.open && !sending) {
+      useReplacementEditor();
+    }
     if (!sending) {
       account = { request, username };
-      const hasInitialValues = Object.keys(fields).some((name) => (initial[name] ?? "") !== "");
+      const hasInitialValues = [...Object.keys(fields), "body"].some((name) => (initial[name] ?? "") !== "");
       if (!hasText() || (hasInitialValues && confirm(DISCARD_QUESTION))) {
         fill(initial);
-        filledBody = fields.body.value !== "";
       }
     }
     show();
-    if (filledBody) {
-      fields.body.setSelectionRange(0, 0);
-      fields.body.scrollTop = 0;
+  }
+
+  function useReplacementEditor() {
+    try {
+      replacementEditor.setText(editor.getText());
+    } catch (error) {
+      replacementEditor = null;
+      reportError(error);
+      return;
     }
+    // A div, not a label: a label passes a click anywhere in it on to the first labelable element
+    // in it, such as a button in the editor.
+    const replacementField = h(
+      "div",
+      { class: "mm-composer-field mm-composer-message" },
+      h("span", {}, "Message"),
+      replacementEditor.element,
+    );
+    messageField.replaceWith(replacementField);
+    messageField = replacementField;
+    editor = replacementEditor;
   }
 
   function discard() {
@@ -240,6 +321,7 @@ function createComposer() {
     for (const input of Object.values(fields)) {
       input.readOnly = value;
     }
+    editor.setReadOnly(value);
     const removeButtons = attachmentList?.querySelectorAll(".mm-composer-attachment-remove") ?? [];
     for (const button of [sendButton, discardButton, ...removeButtons]) {
       if (value) {
@@ -300,7 +382,7 @@ function createComposer() {
       to: to.addresses,
       cc: cc.addresses,
       subject: fields.subject.value,
-      body: fields.body.value,
+      body: editor.getText(),
       ...threading,
       attachments,
     };

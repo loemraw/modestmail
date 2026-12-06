@@ -536,6 +536,10 @@
     margin: 0;
   }
 
+  .mm-composer-field > span {
+    font-weight: 700;
+  }
+
   .mm-composer-field :is(input, textarea) {
     max-width: none;
     font-weight: 400;
