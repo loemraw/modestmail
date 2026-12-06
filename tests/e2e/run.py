@@ -31,6 +31,11 @@ OUTPUT = os.path.join(E2E, "output")
 UNLIMITED_RATE = {"count": 1000000, "period": 60000}
 
 
+def build_image():
+    print(f"Building {IMAGE}...", flush=True)
+    stalwart.docker("build", "--quiet", "--tag", IMAGE, E2E)
+
+
 def run_tests(unittest_arguments):
     os.makedirs(OUTPUT, exist_ok=True)
     for screenshot in glob.glob(os.path.join(OUTPUT, "*.png")):
@@ -81,8 +86,7 @@ def main():
     parser.add_argument("--keep", action="store_true", help="leave the test Stalwart running afterwards")
     arguments, unittest_arguments = parser.parse_known_args()
     try:
-        print(f"Building {IMAGE}...", flush=True)
-        stalwart.docker("build", "--quiet", "--tag", IMAGE, E2E)
+        build_image()
         returncode = run_with_stalwart(unittest_arguments, arguments.keep)
     except (RuntimeError, OSError) as error:
         sys.exit(f"Error: {error}")
